@@ -194,3 +194,16 @@ test('bring up to the fleet highest: candidates and run',async()=>{
   assert(a.calls.includes('/api/packages/harvest'));assert(a.calls.includes('/api/packages/5/apply'));
   assert.equal(a.fxAl.items[0].state,'ok');assert.match(a.fxAl.items[0].msg,/2\.1\.2 preso da Visit · avviato su 2 siti/);
 });
+test('no-license mark applies to the product on every site and leaves the to-update count',async()=>{
+  const {a}=app();
+  const row=(o)=>Object.assign({cms:'wp',type:'plugin',slug:'gp-premium',name:'GP Premium',current:'2.1.2',new:'2.5.6',update:true,locked:false,failed:true,manual:true,nolicense:false,behind:false,top:'2.1.2'},o);
+  a.fx.rows=[row({site_id:1,site:'Fausti'}),row({site_id:2,site:'Pubblicita'}),row({site_id:3,site:'Altro',slug:'yoast',name:'Yoast',manual:false,failed:false})];
+  assert.equal(a.fxCount('update'),3);assert.equal(a.fxCount('manual'),2);
+  a.payloads['/api/plugins/nolicense']=['wp:plugin:gp-premium'];
+  await a.fxNoLic(a.fx.rows[0],true);
+  assert(a.fx.rows[0].nolicense&&a.fx.rows[1].nolicense&&!a.fx.rows[2].nolicense);
+  assert.equal(a.toast||'','');                                   // salvato: nessun messaggio d'errore
+  assert.equal(a.fxCount('update'),1);assert.equal(a.fxCount('manual'),0);assert.equal(a.fxCount('nolicense'),2);
+  a.fx.state='nolicense';assert.equal(a.fxRows.length,2);
+  await a.fxNoLic(a.fx.rows[1],false);assert(!a.fx.rows[0].nolicense);
+});

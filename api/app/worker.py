@@ -11,6 +11,7 @@ from datetime import datetime, timezone, timedelta
 import asyncio
 import os
 import json
+import uuid
 import logging
 import re
 import time
@@ -1331,7 +1332,19 @@ async def _install_package(site: Site, pkg) -> dict:
         with open(os.path.join(PACKAGES_DIR, pkg.filename), "rb") as f:
             content = f.read()
     except OSError as ex:
-        return {"ok": False, "error": f"file del pacchetto non leggibile: {ex}"}
+        # Il pacchetto e' stato sostituito mentre il giro girava (Prendi da un sito, Porta
+        # all'ultima del parco): il file vecchio non c'e' piu', quello nuovo si'. 30/11/2026, Geb
+        # Informatica: "No such file .../plugin-td-popup-31c00857.zip" e TD Popup "a mano".
+        async with SessionLocal() as _ps:
+            cur = (await _ps.execute(select(Package).where(Package.kind == pkg.kind, Package.slug == pkg.slug))).scalars().first()
+        if cur is None or cur.filename == pkg.filename:
+            return {"ok": False, "error": f"file del pacchetto non leggibile: {ex}"}
+        try:
+            with open(os.path.join(PACKAGES_DIR, cur.filename), "rb") as f:
+                content = f.read()
+        except OSError as ex2:
+            return {"ok": False, "error": f"file del pacchetto non leggibile: {ex2}"}
+        pkg = cur
     return await _install_one(site, content, f"{pkg.slug}.zip", pkg.kind, False)
 
 
@@ -1882,6 +1895,21 @@ async def _set_upd_status(redis, site_id: int, state: str, text: str = "", parts
         log.warning("Esito aggiornamento non salvato (sito %s): %s", site_id, ex)
 
 
+MANUAL_RETRY_DAYS = 7         # prodotto a licenza non consegnato: pausa sulla stessa versione
+SITE_LOCK_SECONDS = 3600      # un giro non dura di piu' (job_timeout); se il worker muore, il blocco scade
+SITE_LOCK_RETRY = 60          # secondi prima di riprovare quando sul sito gira gia' un giro
+
+
+async def _release_site_lock(redis, key: str, val: str) -> None:
+    """Toglie il blocco del sito solo se e' ancora nostro (scaduto e ripreso da un altro: non si tocca)."""
+    try:
+        cur = await redis.get(key)
+        if cur is not None and (cur.decode() if isinstance(cur, bytes) else str(cur)) == val:
+            await redis.delete(key)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 async def update_site(ctx, site_id: int, manual: bool = False):
     """Aggiorna un sito. manual=True: Aggiorna premuto a mano. Si prova subito, anche con
     l'aggiornamento automatico spento e senza la pausa dopo un fallimento, e l'esito resta
@@ -1904,9 +1932,27 @@ async def update_site(ctx, site_id: int, manual: bool = False):
             await _set_upd_status(redis, site_id, "running",
                                   "già in corso: in modalità firewall il sito fa un ciclo alla volta")
         return
+    # Un giro alla volta per sito. Due giri insieme (Aggiorna tutto, Porta all'ultima del parco,
+    # pacchetti applicati, giro automatico) leggevano lo stesso stato e aggiornavano due volte lo
+    # stesso plugin (30/11/2026, Geb Informatica: TD Popup 1.0.3 -> 1.0.4 due volte, due email).
+    # Il secondo aspetta e riparte quando il primo ha finito: vede lo stato nuovo.
+    _site_lock = f"upd:site:{site_id}"
+    _lock_val = _owner or uuid.uuid4().hex
+    try:
+        _got_lock = bool(await redis.set(_site_lock, _lock_val, ex=SITE_LOCK_SECONDS, nx=True))
+    except Exception:  # noqa: BLE001
+        _got_lock = True          # Redis in difficolta': meglio lavorare che fermarsi
+    if not _got_lock:
+        if _relay_cycle:
+            await relay.end_cycle(site_id, _owner)
+        if manual:
+            await _set_upd_status(redis, site_id, "running", "in attesa: su questo sito sta già girando un aggiornamento")
+        await redis.enqueue_job("update_site", site_id, manual, _defer_by=SITE_LOCK_RETRY)
+        return
     server = await server_of(redis, _url) if _url else ""
     slot, wait = await srv_acquire(redis, server)
     if slot is None:
+        await _release_site_lock(redis, _site_lock, _lock_val)
         if _relay_cycle:
             await relay.end_cycle(site_id, _owner)
         if manual:
@@ -1947,6 +1993,7 @@ async def update_site(ctx, site_id: int, manual: bool = False):
                 pass
         updating_server.reset(owned_context)
         await srv_release(redis, server, slot, bool(outcome.get("worked")))
+        await _release_site_lock(redis, _site_lock, _lock_val)
         if manual:
             await _set_upd_status(redis, site_id, "done", outcome["text"] or "aggiornamento concluso",
                                   outcome["parts"] or None)
@@ -2079,6 +2126,15 @@ async def _update_site(ctx, site_id: int, manual: bool, outcome: dict):
                 tr_fresh_min = 90
         fresh = []   # (nome, da quando si installano)
         locked = site.locked_set
+        # pacchetti caricati in Sentinel, letti una volta: servono anche qui sotto per non mettere
+        # in pausa un prodotto a licenza quando c'e' uno zip piu' nuovo da installare
+        packages = {(p.kind, p.slug): p for p in (await s.execute(select(Package))).scalars().all()}
+        # prodotti segnati "senza licenza" in Estensioni: non si riprovano (salvo zip piu' nuovo)
+        try:
+            from .routers.plugins import nolicense_set
+            nolicense = await nolicense_set(s)
+        except Exception:  # noqa: BLE001
+            nolicense = set()
         for e in exts:
             # bloccato alla versione installata (pagina del sito): mai aggiornato, nemmeno a mano
             if f"{e.type}:{e.slug}" in locked:
@@ -2096,6 +2152,26 @@ async def _update_site(ctx, site_id: int, manual: bool, outcome: dict):
             # traduzioni WordPress non applicate: si riprova presto (vedi TRANSLATION_RETRY)
             wait = tr_wait if (site.cms == "wp" and e.type == "language") else (
                 max(cooldown, timedelta(hours=24)) if getattr(e, "update_manual", False) else cooldown)
+            # Prodotto a licenza che il produttore non consegna (licenza scaduta o assente): per
+            # quella versione non si riprova per MANUAL_RETRY_DAYS giorni, nemmeno con Aggiorna
+            # tutto. Prima ogni giro lo ritentava e mandava "da aggiornare a mano" (30/11/2026, GP
+            # Premium 2.5.6). Si riprova subito se esce un'altra versione o se in Pacchetti c'e' uno
+            # zip piu' nuovo di quello installato.
+            _pkg_better = bool(site.cms == "wp" and packages.get((e.type, e.slug))
+                               and _pkg_newer(packages[(e.type, e.slug)].version, e.current_version))
+            if f"{site.cms}:{e.type}:{e.slug}" in nolicense and not _pkg_better:
+                skipped.append(e.name)
+                continue
+            if (
+                getattr(e, "update_manual", False)
+                and e.update_failed_at is not None
+                and e.update_failed_version == (e.new_version or "")
+                and (now - _aware(e.update_failed_at)) < timedelta(days=MANUAL_RETRY_DAYS)
+                and not (site.cms == "wp" and packages.get((e.type, e.slug))
+                         and _pkg_newer(packages[(e.type, e.slug)].version, e.current_version))
+            ):
+                skipped.append(e.name)
+                continue
             if (
                 not manual
                 and e.update_failed_at is not None
@@ -2109,7 +2185,6 @@ async def _update_site(ctx, site_id: int, manual: bool, outcome: dict):
         # Pacchetti caricati in Sentinel: con la licenza scaduta spesso il sito NON segnala
         # nemmeno l'aggiornamento. Se hai caricato una versione piu' nuova di quella
         # installata, il prodotto va aggiornato comunque.
-        packages = {(p.kind, p.slug): p for p in (await s.execute(select(Package))).scalars().all()}
         if packages and site.cms == "wp":
             queued_ids = {q[0].id for q in queue if q[0] is not None}
             others = (await s.execute(

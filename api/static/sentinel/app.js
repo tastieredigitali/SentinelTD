@@ -455,7 +455,7 @@ function sentinel() {
     get fxFiltered() {
       const f = this.fx, q = (f.q || '').trim().toLowerCase(), v = (f.ver || '').trim();
       return this.fx.rows.filter(r => (!f.type || r.type === f.type) && (!f.cms || r.cms === f.cms)
-        && (!f.state || (f.state === 'update' ? (r.update && !r.locked) : f.state === 'behind' ? r.behind : f.state === 'current' ? (!r.update && !r.behind) : f.state === 'failed' ? r.failed : f.state === 'locked' ? r.locked : true))
+        && (!f.state || (f.state === 'update' ? (r.update && !r.locked && !r.nolicense) : f.state === 'behind' ? r.behind : f.state === 'current' ? (!r.update && !r.behind) : f.state === 'failed' ? r.failed : f.state === 'locked' ? r.locked : f.state === 'nolicense' ? r.nolicense : f.state === 'manual' ? (r.manual && !r.nolicense) : true))
         && (!v || (r.current || '').startsWith(v))
         && (!q || r.name.toLowerCase().includes(q) || r.slug.toLowerCase().includes(q) || r.site.toLowerCase().includes(q)));
     },
@@ -501,7 +501,19 @@ function sentinel() {
         }
       } finally { this.fxAl.running = false; this.fxAl.done = true; }
     },
-    fxCount(st) { return this.fx.rows.filter(r => r.cms === this.fx.cms && (st === 'update' ? (r.update && !r.locked) : st === 'behind' ? r.behind : st === 'failed' ? r.failed : 0)).length; },
+    fxCount(st) { return this.fx.rows.filter(r => r.cms === this.fx.cms && (st === 'update' ? (r.update && !r.locked && !r.nolicense) : st === 'behind' ? r.behind : st === 'failed' ? r.failed : st === 'manual' ? (r.manual && !r.nolicense) : st === 'nolicense' ? r.nolicense : 0)).length; },
+    // "senza licenza": vale per il prodotto su tutto il parco (stesso CMS); Sentinel non lo riprova
+    // finche' non togli il segno o non carichi in Pacchetti uno zip piu' nuovo
+    async fxNoLic(r, on) {
+      const k = 'nl' + r.cms + r.type + r.slug; if (this.busy[k]) return;
+      this.busy = { ...this.busy, [k]: true };
+      try {
+        const res = await this.api('/api/plugins/nolicense', { method: 'POST', body: JSON.stringify({ cms: r.cms, type: r.type, slug: r.slug, on }) });
+        if (res.ok) {
+          for (const x of this.fx.rows) { if (x.cms === r.cms && x.type === r.type && x.slug === r.slug) x.nolicense = on; }
+        } else this.say('Segno non salvato', 6000);
+      } finally { const b = { ...this.busy }; delete b[k]; this.busy = b; }
+    },
     // storico diviso per giorno, per la pagina Storico
     get historyByDay() {
       const out = []; let cur = null;

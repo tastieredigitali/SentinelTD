@@ -892,8 +892,10 @@ async def apply_status(session: AsyncSession, site: Site, force: bool = False) -
         prev = (await session.execute(
             select(Extension).where(Extension.site_id == site.id)
         )).scalars().all()
+        # anche "da fare a mano" (prodotto a licenza non consegnato): prima si perdeva a ogni
+        # controllo, e la pausa sui prodotti a licenza non scattava mai
         cooldown_map = {
-            (p.type, p.slug): (p.update_failed_at, p.update_failed_version)
+            (p.type, p.slug): (p.update_failed_at, p.update_failed_version, bool(getattr(p, "update_manual", False)))
             for p in prev
             if p.update_failed_at is not None
         }
@@ -957,9 +959,9 @@ async def apply_status(session: AsyncSession, site: Site, force: bool = False) -
 
             # riapplica il cooldown SOLO se la versione target e' ancora la stessa che aveva fallito;
             # se e' uscita una versione nuova, il cooldown decade (riprovera').
-            failed_at, failed_ver = cooldown_map.get((etype, eslug), (None, ""))
+            failed_at, failed_ver, failed_manual = cooldown_map.get((etype, eslug), (None, "", False))
             if failed_at is not None and failed_ver != enew:
-                failed_at, failed_ver = None, ""
+                failed_at, failed_ver, failed_manual = None, "", False
 
             session.add(Extension(
                 site_id=site.id,
@@ -972,6 +974,7 @@ async def apply_status(session: AsyncSession, site: Site, force: bool = False) -
                 dlkey_missing=bool(e.get("dlkey_missing", False)),
                 update_failed_at=failed_at,
                 update_failed_version=failed_ver,
+                update_manual=failed_manual,
                 announced_at=_announced(e),
             ))
 

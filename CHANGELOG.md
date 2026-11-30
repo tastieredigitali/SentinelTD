@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.58.0 — Prodotti senza licenza, un giro alla volta per sito
+
+### Added
+- **"Senza licenza: non riprovare"** (Estensioni). Sulle righe fallite perché il produttore non
+  consegna il file c'è il pulsante: il segno vale per quel prodotto su tutti i siti dello stesso
+  CMS, e Sentinel non lo riprova più, né nel giro automatico né con Aggiorna tutto, e non lo conta
+  tra quelli da aggiornare. Si toglie con *Riprova*. Se in Pacchetti carichi uno zip più nuovo di
+  quello installato, viene installato comunque. Nuovi riquadri e filtri "fallite per la licenza" e
+  "senza licenza".
+
+### Fixed
+- **Un giro alla volta per sito.** Due giri sullo stesso sito potevano partire insieme (Aggiorna
+  tutto, Porta all'ultima del parco, pacchetti applicati, giro automatico) e aggiornare due volte lo
+  stesso plugin, con due email (30/11/2026, Geb Informatica: TD Popup 1.0.3 → 1.0.4 due volte). Il
+  secondo ora aspetta e riparte quando il primo ha finito.
+- **Pacchetto sostituito durante un giro.** Se lo zip di un prodotto veniva ripreso da un sito mentre
+  un giro era in corso, il giro cercava il file vecchio, già cancellato: "file del pacchetto non
+  leggibile: No such file", e il plugin finiva "da aggiornare a mano". Ora usa il file nuovo.
+- **"Da aggiornare a mano" si perdeva a ogni controllo**, quindi la pausa sui prodotti a licenza
+  non scattava mai e ogni giro li ritentava. Ora resta, e per la stessa versione non si riprova per 7
+  giorni (prima 24 ore, e comunque mai applicate), nemmeno con Aggiorna tutto. Si riprova subito se
+  esce un'altra versione o se in Pacchetti c'è uno zip più nuovo.
+
 ## 2.57.0 — Porta all'ultima del parco; licenza GP Premium vera (connettore WordPress 2.42.2)
 
 ### Added

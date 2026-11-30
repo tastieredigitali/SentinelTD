@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import plugin_catalog
 from ..auth import require_auth
 from ..db import get_session
-from ..models import Extension, Site
+from ..models import AppSetting, Extension, Site
 
 router = APIRouter(prefix="/api/plugins", tags=["plugins"], dependencies=[Depends(require_auth)])
 
@@ -28,6 +28,49 @@ async def catalog_scan():
     finally:
         await pool.aclose()
     return {"queued": True}
+
+
+NOLICENSE_KEY = "nolicense_items"
+
+
+async def nolicense_set(s: AsyncSession) -> set[str]:
+    """Prodotti segnati "senza licenza" (Estensioni): "cms:tipo:slug". Sentinel non li riprova
+    finche' non togli il segno o non carichi in Pacchetti uno zip piu' nuovo."""
+    import json
+    row = await s.get(AppSetting, NOLICENSE_KEY)
+    try:
+        return {str(x) for x in json.loads(row.value or "[]")} if row else set()
+    except ValueError:
+        return set()
+
+
+@router.get("/nolicense")
+async def nolicense_list(s: AsyncSession = Depends(get_session)):
+    return sorted(await nolicense_set(s))
+
+
+@router.post("/nolicense")
+async def nolicense_toggle(body: dict, s: AsyncSession = Depends(get_session)):
+    """Segna o toglie "senza licenza" su un prodotto, per tutto il parco."""
+    import json
+    from fastapi import HTTPException
+    cms, typ, slug = str(body.get("cms") or ""), str(body.get("type") or ""), str(body.get("slug") or "").strip()
+    if cms not in ("wp", "joomla") or not typ or not slug or len(slug) > 190:
+        raise HTTPException(422, "Prodotto non valido")
+    items = await nolicense_set(s)
+    key = f"{cms}:{typ}:{slug}"
+    if body.get("on", True):
+        items.add(key)
+    else:
+        items.discard(key)
+    row = await s.get(AppSetting, NOLICENSE_KEY)
+    val = json.dumps(sorted(items))
+    if row:
+        row.value = val
+    else:
+        s.add(AppSetting(key=NOLICENSE_KEY, value=val))
+    await s.commit()
+    return sorted(items)
 
 
 def _vkey(v: str):
@@ -64,6 +107,7 @@ async def fleet(s: AsyncSession = Depends(get_session)):
         if e.current_version and (k not in top or _vkey(e.current_version) > _vkey(top[k])):
             top[k] = e.current_version
             top_site[k] = x
+    nolic = await nolicense_set(s)
     out, locks = [], {}
     for e, x in rows:
         if x.id not in locks:
@@ -74,6 +118,9 @@ async def fleet(s: AsyncSession = Depends(get_session)):
             "new": (e.new_version or "") if e.update_available else "",
             "update": bool(e.update_available), "locked": f"{e.type}:{e.slug}" in locks[x.id],
             "failed": e.update_failed_at is not None,
+            # l'ultimo tentativo e' fallito perche' il produttore non consegna il file (licenza)
+            "manual": bool(e.update_failed_at is not None and getattr(e, "update_manual", False)),
+            "nolicense": f"{x.cms}:{e.type}:{e.slug}" in nolic,
             "top": top.get(_same(e, x), ""),
             # sito da cui prendere lo zip della versione piu' alta (Estensioni -> porta all'ultima)
             "top_site_id": top_site[_same(e, x)].id if _same(e, x) in top_site else None,

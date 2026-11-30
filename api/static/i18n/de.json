@@ -2878,5 +2878,14 @@
   "prodotto": "Produkt",
   "prodotti": "Produkte",
   "Prendi gli zip e installa": "ZIPs holen und installieren",
-  "Gli aggiornamenti partono in sottofondo, sito per sito, con copia prima e controllo della home dopo, come un aggiornamento normale. L'esito arriva nello Storico.": "Die Updates laufen im Hintergrund, Website für Website, mit Kopie vorher und Prüfung der Startseite danach, wie ein normales Update. Das Ergebnis erscheint im Verlauf."
+  "Gli aggiornamenti partono in sottofondo, sito per sito, con copia prima e controllo della home dopo, come un aggiornamento normale. L'esito arriva nello Storico.": "Die Updates laufen im Hintergrund, Website für Website, mit Kopie vorher und Prüfung der Startseite danach, wie ein normales Update. Das Ergebnis erscheint im Verlauf.",
+  "Fallite per la licenza": "Wegen der Lizenz fehlgeschlagen",
+  "Senza licenza": "Ohne Lizenz",
+  "senza licenza": "ohne Lizenz",
+  "Sentinel non lo riprova finché non togli il segno o non carichi in Pacchetti uno zip più nuovo": "Sentinel versucht es nicht erneut, bis du die Markierung entfernst oder unter Pakete ein neueres ZIP lädst",
+  "Senza licenza: non riprovare": "Ohne Lizenz: nicht erneut versuchen",
+  "L'ultimo aggiornamento è fallito perché il produttore non consegna il file. Vale per questo prodotto su tutti i siti": "Das letzte Update ist fehlgeschlagen, weil der Hersteller die Datei nicht liefert. Gilt für dieses Produkt auf allen Websites",
+  "fallite per la licenza": "wegen der Lizenz fehlgeschlagen",
+  "il produttore non consegna il file": "der Hersteller liefert die Datei nicht",
+  "non vengono riprovate": "werden nicht erneut versucht"
 }

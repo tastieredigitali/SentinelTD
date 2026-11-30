@@ -2878,5 +2878,14 @@
   "prodotto": "product",
   "prodotti": "products",
   "Prendi gli zip e installa": "Take the zips and install",
-  "Gli aggiornamenti partono in sottofondo, sito per sito, con copia prima e controllo della home dopo, come un aggiornamento normale. L'esito arriva nello Storico.": "Updates run in the background, site by site, with a copy before and a homepage check after, like a normal update. The result shows in History."
+  "Gli aggiornamenti partono in sottofondo, sito per sito, con copia prima e controllo della home dopo, come un aggiornamento normale. L'esito arriva nello Storico.": "Updates run in the background, site by site, with a copy before and a homepage check after, like a normal update. The result shows in History.",
+  "Fallite per la licenza": "Failed because of the license",
+  "Senza licenza": "No license",
+  "senza licenza": "no license",
+  "Sentinel non lo riprova finché non togli il segno o non carichi in Pacchetti uno zip più nuovo": "Sentinel does not retry it until you remove the mark or load a newer zip in Packages",
+  "Senza licenza: non riprovare": "No license: don't retry",
+  "L'ultimo aggiornamento è fallito perché il produttore non consegna il file. Vale per questo prodotto su tutti i siti": "The last update failed because the vendor does not deliver the file. Applies to this product on every site",
+  "fallite per la licenza": "failed because of the license",
+  "il produttore non consegna il file": "the vendor does not deliver the file",
+  "non vengono riprovate": "not retried"
 }

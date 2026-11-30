@@ -2878,5 +2878,14 @@
   "prodotto": "produit",
   "prodotti": "produits",
   "Prendi gli zip e installa": "Prendre les zips et installer",
-  "Gli aggiornamenti partono in sottofondo, sito per sito, con copia prima e controllo della home dopo, come un aggiornamento normale. L'esito arriva nello Storico.": "Les mises à jour tournent en arrière-plan, site par site, avec une copie avant et un contrôle de la page d'accueil après, comme une mise à jour normale. Le résultat arrive dans l'Historique."
+  "Gli aggiornamenti partono in sottofondo, sito per sito, con copia prima e controllo della home dopo, come un aggiornamento normale. L'esito arriva nello Storico.": "Les mises à jour tournent en arrière-plan, site par site, avec une copie avant et un contrôle de la page d'accueil après, comme une mise à jour normale. Le résultat arrive dans l'Historique.",
+  "Fallite per la licenza": "Échouées à cause de la licence",
+  "Senza licenza": "Sans licence",
+  "senza licenza": "sans licence",
+  "Sentinel non lo riprova finché non togli il segno o non carichi in Pacchetti uno zip più nuovo": "Sentinel ne le réessaie pas tant que vous n'enlevez pas la marque ou ne chargez pas un zip plus récent dans Paquets",
+  "Senza licenza: non riprovare": "Sans licence : ne pas réessayer",
+  "L'ultimo aggiornamento è fallito perché il produttore non consegna il file. Vale per questo prodotto su tutti i siti": "La dernière mise à jour a échoué car l'éditeur ne livre pas le fichier. S'applique à ce produit sur tous les sites",
+  "fallite per la licenza": "échouées à cause de la licence",
+  "il produttore non consegna il file": "l'éditeur ne livre pas le fichier",
+  "non vengono riprovate": "pas réessayées"
 }
