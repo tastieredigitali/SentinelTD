@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.56.1 — Estensioni: "non all'ultima del parco" senza falsi ritardi
+
+### Fixed
+- **Joomla: estensioni diverse con lo stesso elemento non si confrontano più.** "yootheme" è sia
+  il plugin di sistema (5.0.x) sia quello di installazione (1.0.x): "Installer - YOOtheme" 1.0.7
+  risultava indietro rispetto a 5.0.56 su tutti i siti. Ora su Joomla conta anche il nome.
+- **Si confrontano solo siti con la stessa versione principale del CMS.** Una libreria su
+  Joomla 3 non può arrivare alla versione fatta per Joomla 5 e non viene più segnata indietro;
+  la colonna "Più alta nel parco" è la più alta tra i siti con lo stesso CMS e la stessa versione
+  principale.
+
 ## 2.56.0 — File del core, estensioni di tutto il parco, Storico filtrabile, Copia dettagli
 
 Idee prese dalle release di Akeeba Panopticon (2.5.0 e precedenti), rifatte per Sentinel.

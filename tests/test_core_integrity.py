@@ -123,6 +123,28 @@ class FleetExtensionsTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(by[(b, "elementor-pro")]["locked"])
         self.assertEqual((by[(a, "wordpress-seo")]["update"], by[(a, "wordpress-seo")]["new"]), (True, "28.7"))
 
+    async def test_joomla_same_element_in_different_folders_and_cms_majors_are_not_compared(self):
+        # 30/11/2026: "Installer - YOOtheme" 1.0.7 segnato indietro rispetto a 5.0.56 (System - YOOtheme)
+        j5a = await fixtures.SchedulerTests.add_site(self, status="ok", cms="joomla")
+        j5b = await fixtures.SchedulerTests.add_site(self, status="ok", cms="joomla")
+        j3 = await fixtures.SchedulerTests.add_site(self, status="ok", cms="joomla")
+        async with self.sessions() as s:
+            for sid, core in ((j5a, "5.4.1"), (j5b, "5.3.2"), (j3, "3.10.12")):
+                (await s.get(Site, sid)).core_current = core
+            s.add_all([
+                Extension(site_id=j5a, type="plugin", name="System - YOOtheme", slug="yootheme", current_version="5.0.56"),
+                Extension(site_id=j5a, type="plugin", name="Installer - YOOtheme", slug="yootheme", current_version="1.0.7"),
+                Extension(site_id=j5b, type="plugin", name="Installer - YOOtheme", slug="yootheme", current_version="1.0.7"),
+                Extension(site_id=j5a, type="library", name="Regular Labs Library", slug="regularlabs", current_version="23.5.9008"),
+                Extension(site_id=j5b, type="library", name="Regular Labs Library", slug="regularlabs", current_version="23.2.18739"),
+                Extension(site_id=j3, type="library", name="Regular Labs Library", slug="regularlabs", current_version="21.11.12685"),
+            ])
+            await s.commit()
+        async with self.sessions() as s:
+            rows = (await rplugins.fleet(s))["rows"]
+        behind = sorted((r["site_id"], r["name"]) for r in rows if r["behind"])
+        self.assertEqual(behind, [(j5b, "Regular Labs Library")])     # solo il vero ritardo tra siti Joomla 5
+
 
 if __name__ == "__main__":
     unittest.main()
