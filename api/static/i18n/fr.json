@@ -2884,8 +2884,8 @@
   "senza licenza": "sans licence",
   "Sentinel non lo riprova finché non togli il segno o non carichi in Pacchetti uno zip più nuovo": "Sentinel ne le réessaie pas tant que vous n'enlevez pas la marque ou ne chargez pas un zip plus récent dans Paquets",
   "Senza licenza: non riprovare": "Sans licence : ne pas réessayer",
-  "L'ultimo aggiornamento è fallito perché il produttore non consegna il file. Vale per questo prodotto su tutti i siti": "La dernière mise à jour a échoué car l'éditeur ne livre pas le fichier. S'applique à ce produit sur tous les sites",
   "fallite per la licenza": "échouées à cause de la licence",
   "il produttore non consegna il file": "l'éditeur ne livre pas le fichier",
-  "non vengono riprovate": "pas réessayées"
+  "non vengono riprovate": "pas réessayées",
+  "Per i prodotti a licenza che il produttore non consegna: Sentinel non lo riprova più. Vale per questo prodotto su tutti i siti": "Pour les produits sous licence que l'éditeur ne livre pas : Sentinel ne le réessaie plus. S'applique à ce produit sur tous les sites"
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.58.1 — "Senza licenza" su ogni riga da aggiornare
+
+### Changed
+- Il pulsante **"Senza licenza: non riprovare"** in Estensioni compare su ogni riga con un
+  aggiornamento proposto o fallito, non solo su quelle già riconosciute come fallite per la
+  licenza: dopo il passaggio alla 2.58 quelle righe non erano ancora segnate (il segno "da fare a
+  mano" si perdeva a ogni controllo) e il pulsante non si vedeva.
+
 ## 2.58.0 — Prodotti senza licenza, un giro alla volta per sito
 
 ### Added

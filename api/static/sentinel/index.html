@@ -1157,9 +1157,9 @@
                         <td><a :href="'#/site/'+r.site_id+'/ext'" x-text="r.site" translate="no"></a></td>
                         <td class="hide-m"><span class="badge" x-text="r.type"></span></td>
                         <td><span class="mono" x-text="r.current||'—'"></span> <span class="badge" x-show="r.locked" title="Bloccato alla versione installata">🔒</span> <span class="badge err" x-show="r.failed">fallito</span></td>
-                        <td :class="(r.update || r.manual || r.nolicense) ? '' : 'hide-m'"><span class="only-m small mut" x-show="r.update">disponibile</span> <span class="mono t-warn" x-show="r.update" x-text="r.new"></span><span class="mut" x-show="!r.update">—</span>
+                        <td :class="(r.update || r.failed || r.nolicense) ? '' : 'hide-m'"><span class="only-m small mut" x-show="r.update">disponibile</span> <span class="mono t-warn" x-show="r.update" x-text="r.new"></span><span class="mut" x-show="!r.update">—</span>
                           <div x-show="r.nolicense"><span class="badge" title="Sentinel non lo riprova finché non togli il segno o non carichi in Pacchetti uno zip più nuovo">senza licenza</span> <button class="btn sm ghost" :disabled="!!busy['nl'+r.cms+r.type+r.slug]" @click="fxNoLic(r, false)">Riprova</button></div>
-                          <div x-show="r.manual && !r.nolicense"><button class="btn sm ghost" :disabled="!!busy['nl'+r.cms+r.type+r.slug]" @click="fxNoLic(r, true)" title="L'ultimo aggiornamento è fallito perché il produttore non consegna il file. Vale per questo prodotto su tutti i siti">Senza licenza: non riprovare</button></div></td>
+                          <div x-show="(r.update || r.failed) && !r.nolicense"><button class="btn sm ghost" :disabled="!!busy['nl'+r.cms+r.type+r.slug]" @click="fxNoLic(r, true)" title="Per i prodotti a licenza che il produttore non consegna: Sentinel non lo riprova più. Vale per questo prodotto su tutti i siti">Senza licenza: non riprovare</button></div></td>
                         <td class="hide-m"><span class="mono" :class="r.behind ? 't-warn' : 'mut'" x-text="r.top||'—'"></span></td></tr>
                     </template>
                   </tbody>

@@ -2884,8 +2884,8 @@
   "senza licenza": "no license",
   "Sentinel non lo riprova finché non togli il segno o non carichi in Pacchetti uno zip più nuovo": "Sentinel does not retry it until you remove the mark or load a newer zip in Packages",
   "Senza licenza: non riprovare": "No license: don't retry",
-  "L'ultimo aggiornamento è fallito perché il produttore non consegna il file. Vale per questo prodotto su tutti i siti": "The last update failed because the vendor does not deliver the file. Applies to this product on every site",
   "fallite per la licenza": "failed because of the license",
   "il produttore non consegna il file": "the vendor does not deliver the file",
-  "non vengono riprovate": "not retried"
+  "non vengono riprovate": "not retried",
+  "Per i prodotti a licenza che il produttore non consegna: Sentinel non lo riprova più. Vale per questo prodotto su tutti i siti": "For licensed products the vendor does not deliver: Sentinel stops retrying it. Applies to this product on every site"
 }

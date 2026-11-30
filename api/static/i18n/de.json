@@ -2884,8 +2884,8 @@
   "senza licenza": "ohne Lizenz",
   "Sentinel non lo riprova finché non togli il segno o non carichi in Pacchetti uno zip più nuovo": "Sentinel versucht es nicht erneut, bis du die Markierung entfernst oder unter Pakete ein neueres ZIP lädst",
   "Senza licenza: non riprovare": "Ohne Lizenz: nicht erneut versuchen",
-  "L'ultimo aggiornamento è fallito perché il produttore non consegna il file. Vale per questo prodotto su tutti i siti": "Das letzte Update ist fehlgeschlagen, weil der Hersteller die Datei nicht liefert. Gilt für dieses Produkt auf allen Websites",
   "fallite per la licenza": "wegen der Lizenz fehlgeschlagen",
   "il produttore non consegna il file": "der Hersteller liefert die Datei nicht",
-  "non vengono riprovate": "werden nicht erneut versucht"
+  "non vengono riprovate": "werden nicht erneut versucht",
+  "Per i prodotti a licenza che il produttore non consegna: Sentinel non lo riprova più. Vale per questo prodotto su tutti i siti": "Für Lizenzprodukte, die der Hersteller nicht liefert: Sentinel versucht es nicht mehr. Gilt für dieses Produkt auf allen Websites"
 }
