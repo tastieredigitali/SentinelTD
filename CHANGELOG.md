@@ -1,5 +1,39 @@
 # Changelog
 
+## 2.56.0 — File del core, estensioni di tutto il parco, Storico filtrabile, Copia dettagli
+
+Idee prese dalle release di Akeeba Panopticon (2.5.0 e precedenti), rifatte per Sentinel.
+
+### Added
+- **File del core integri (WordPress, connettore 2.42.0).** Il connettore confronta i file di
+  WordPress con le impronte ufficiali di wordpress.org per la versione e la lingua del sito, come
+  `wp core verify-checksums`; wp-content non conta. In Panoramica la riga "File del core" dice
+  integri, quanti modificati e quanti in più, mai controllati o controllo non riuscito, con
+  l'elenco dei file. I file in più dentro wp-admin e wp-includes contano come modifica (lì
+  WordPress non lascia file suoi); quelli mancanti si vedono ma non cambiano l'esito (di solito
+  tolti apposta, come readme.html). Un sito con file diversi va tra gli avvisi della dashboard e
+  nel Registro (una riga quando succede o quando cambia l'elenco). Un wp-config-sample.php
+  modificato viene spiegato: non è un rischio, ma fa scaricare il pacchetto completo del core.
+- **Peso sul sito**: il controllo gira solo nel controllo col ricalcolo, al massimo una volta ogni
+  20 ore (prima se cambia versione; 15 minuti dopo un esito con file diversi, così un file
+  sistemato si vede subito con Check ora; un'ora dopo un controllo non riuscito). Una richiesta a
+  api.wordpress.org con 10 secondi al massimo e l'md5 di circa 3.300 file: su un WordPress vero
+  meno di un secondo. Tra un giro e l'altro lo stato risponde col risultato salvato.
+  La verifica del core c'era già fino alla 2.28.15, dentro la diagnostica notturna (con le
+  sonde di scrittura e la scansione dei pesi), ed era stata tolta con tutta la diagnostica. Torna
+  da sola e leggera: nessun endpoint nuovo, nessuna scrittura sul sito oltre al risultato salvato.
+- **Estensioni** (menu): tutte le estensioni di tutti i siti attivi, dall'ultimo controllo e senza
+  richieste ai siti. Ordinamento per estensione, sito, tipo e versioni; filtri per stato (da
+  aggiornare, non all'ultima del parco, aggiornate, fallite, bloccate), tipo, CMS, versione
+  installata ("4.4" trova 4.4.x) e ricerca; "Azzera filtri e ordine". "Non all'ultima del parco"
+  confronta con la versione più alta installata sugli altri siti: trova i siti rimasti indietro
+  anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).
+- **Storico del sito filtrabile**: Tutti, Plugin, Temi, Core, Traduzioni, Falliti, Ripristinabili,
+  con i conteggi (come nella pagina Storico).
+- **📋 Copia dettagli** su ogni riga non riuscita, nello Storico del sito e nella pagina Storico:
+  sito, CMS e versione, PHP, connettore, ora, elemento con le versioni, esito e messaggio
+  completo, da incollare in chat o in una segnalazione. Niente token né chiavi.
+
 ## 2.55.7 — Aggiornamento riuscito ma segnato fallito per un errore HTTP del server
 
 ### Fixed

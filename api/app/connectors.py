@@ -16,6 +16,7 @@ Vengono restituite TUTTE le estensioni installate (update true/false); i contato
 per categoria li calcola qui il backend.
 """
 import html
+import json
 import asyncio
 import contextvars
 import logging
@@ -765,6 +766,50 @@ async def start_confirmation(session: AsyncSession, site: Site, redis) -> bool:
     return True
 
 
+INTEGRITY_STATES = ("never", "ok", "modified", "failed")
+
+
+async def _apply_core_integrity(session: AsyncSession, site: Site, ci) -> None:
+    """Esito del controllo dei file del core (connettore WP 2.42+). Quando un sito passa a
+    "file modificati", o cambia l'elenco, una riga nel Registro con i file."""
+    if not isinstance(ci, dict):
+        return
+    state = str(ci.get("state") or "")
+    if state not in INTEGRITY_STATES:
+        return
+    lists = {k: [str(x)[:200] for x in (ci.get(k) or []) if isinstance(x, str)][:50]
+             for k in ("modified", "extra", "missing")}
+    info = {**lists,
+            **{k: int(ci.get(k) or 0) for k in ("n_modified", "n_extra", "n_missing", "files")},
+            "locale": str(ci.get("locale") or "")[:20], "sums_locale": str(ci.get("sums_locale") or "")[:20],
+            "version": str(ci.get("version") or "")[:40], "error": str(ci.get("error") or "")[:300]}
+    try:
+        at = datetime.fromtimestamp(int(ci["checked"]), timezone.utc) if ci.get("checked") else None
+    except (TypeError, ValueError, OverflowError, OSError):
+        at = None
+    before_state = site.core_integrity or ""
+    try:
+        before = json.loads(site.core_integrity_info or "{}")
+    except ValueError:
+        before = {}
+    site.core_integrity = state
+    site.core_integrity_at = at
+    site.core_integrity_info = json.dumps(info, ensure_ascii=False)
+    if state != "modified":
+        return
+    if before_state == "modified" and all(before.get(k) == info[k] for k in ("modified", "extra")):
+        return
+    files = lists["modified"] + lists["extra"]
+    shown = ", ".join(files[:5]) + (f" e altri {len(files) - 5}" if len(files) > 5 else "")
+    try:
+        from .eventlog import record as evlog
+        await evlog(session, "security", "warn", f"File del core diversi da quelli ufficiali di WordPress: {shown}",
+                    site=site, details={"modified": lists["modified"], "extra": lists["extra"],
+                                        "n_modified": info["n_modified"], "n_extra": info["n_extra"]})
+    except Exception as ex:  # noqa: BLE001
+        log.warning("Registro non scritto (integrita' core, id=%s): %s", site.id, ex)
+
+
 async def apply_status(session: AsyncSession, site: Site, force: bool = False) -> None:
     """Polla il sito e scrive lo stato a DB. Non solleva: registra l'errore sul Site.
     force=True forza il refresh lato connettore (vedi fetch_status)."""
@@ -840,6 +885,7 @@ async def apply_status(session: AsyncSession, site: Site, force: bool = False) -
         elif site.core_update and site.core_latest and not _vgt(site.core_latest, site.core_current or "0"):
             site.core_update = False   # nel frattempo e' stato aggiornato a mano
         site.php_version = str(data.get("php", ""))
+        await _apply_core_integrity(session, site, data.get("core_integrity"))
 
         # snapshot completo estensioni: cancella e reinserisci TUTTE.
         # PRIMA salva lo stato di cooldown (fallimenti update) per non perderlo nel refresh.

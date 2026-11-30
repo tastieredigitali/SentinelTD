@@ -20,6 +20,6 @@ async def problems(s: AsyncSession = Depends(get_session), request: Request = No
     now = datetime.now(timezone.utc)
     out = [{**p, "text": t(p["text"], lang), "site": x.name, "site_id": x.id}
            for x in sites for p in site_problems(x, fails.get(x.id), now)]
-    order = {"offline": 0, "space": 1, "failed": 2, "logs": 3, "php": 4, "domain": 5}
+    order = {"offline": 0, "core_files": 1, "space": 2, "failed": 3, "logs": 4, "php": 5, "domain": 6}
     out.sort(key=lambda p: (order.get(p["kind"], 9), p["site"].lower()))
     return out

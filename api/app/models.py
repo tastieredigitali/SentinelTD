@@ -113,6 +113,11 @@ class Site(Base):
     # installare: il giro automatico aspetta "core_wait_minutes" da qui prima di installarla
     core_seen_version: Mapped[str] = mapped_column(String(40), default="")
     core_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # file del core confrontati con le impronte di wordpress.org (connettore WP 2.42+):
+    # "" = connettore che non lo fa, "never", "ok", "modified", "failed". Elenchi in JSON.
+    core_integrity: Mapped[str] = mapped_column(String(12), default="")
+    core_integrity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    core_integrity_info: Mapped[str] = mapped_column(Text, default="")
     updates_count: Mapped[int] = mapped_column(Integer, default=0)
     # contatori per categoria: aggiornabili / totali installati
     upd_plugins: Mapped[int] = mapped_column(Integer, default=0)

@@ -4,9 +4,10 @@ tolto quando poi riesce): niente avvisi rimasti indietro dallo storico."""
 from .domain_sources import site_renewal_pending
 from datetime import datetime, timezone
 
-KINDS = ("offline", "slow", "failed", "php", "domain", "dns", "check")
+KINDS = ("offline", "slow", "failed", "core_files", "php", "domain", "dns", "check")
 LABELS = {"offline": "offline", "failed": "aggiornamenti falliti",
-          "php": "PHP fuori supporto", "domain": "dominio scaduto", "dns": "verifica DNS non riuscita", "check": "verifica da confermare", "slow": "server lento"}
+          "php": "PHP fuori supporto", "domain": "dominio scaduto", "dns": "verifica DNS non riuscita", "check": "verifica da confermare", "slow": "server lento",
+          "core_files": "file del core modificati"}
 
 
 def site_problems(site, failed_names: list[str] | None = None, now: datetime | None = None) -> list[dict]:
@@ -27,6 +28,16 @@ def site_problems(site, failed_names: list[str] | None = None, now: datetime | N
     if names:
         shown = ", ".join(names[:3]) + (f" e altri {len(names) - 3}" if len(names) > 3 else "")
         out.append({"kind": "failed", "text": f"non aggiornati: {shown}"})
+    if getattr(site, "core_integrity", "") == "modified":
+        try:
+            import json
+            ci = json.loads(site.core_integrity_info or "{}")
+        except ValueError:
+            ci = {}
+        files = list(ci.get("modified") or []) + list(ci.get("extra") or [])
+        n = int(ci.get("n_modified") or 0) + int(ci.get("n_extra") or 0) or len(files)
+        shown = ", ".join(files[:3]) + (f" e altri {n - 3}" if n > 3 else "")
+        out.append({"kind": "core_files", "text": shown or "file diversi da quelli ufficiali"})
     php = (site.php_version or "").split("-")[0]
     if php and _php_state(php) == "fuori supporto":
         out.append({"kind": "php", "text": f"PHP {php} fuori supporto"})

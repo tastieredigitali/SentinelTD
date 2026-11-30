@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Sentinel TD Agent
  * Description: Connettore di Sentinel TD: espone stato versioni/update via REST e consente aggiornamenti da remoto. Token e collegamento in Impostazioni → Sentinel TD.
- * Version: 2.41.10
+ * Version: 2.42.0
  * Author: Tastiere Digitali
  *
  * INSTALLAZIONE: carica lo zip da Plugin → Aggiungi nuovo → Carica plugin, poi attiva.
@@ -618,6 +618,167 @@ add_action('rest_api_init', function () {
 });
 
 /* ---------------------------------------------------------------------------
+ * Integrita' dei file del core.
+ * I file di WordPress (wp-admin, wp-includes e quelli nella cartella principale) confrontati
+ * con l'impronta md5 ufficiale di wordpress.org per la versione e la lingua del sito, come fa
+ * "wp core verify-checksums". wp-content non conta: e' roba del sito, non del core.
+ * Risultato: "ok", "modified" (file cambiati o file in piu' in wp-admin/wp-includes, dove
+ * WordPress non ne mette) o "failed" (impronte non scaricate). I file mancanti si riportano
+ * ma non cambiano lo stato: di solito li ha tolti qualcuno apposta (readme.html, install.php).
+ * Costo: una richiesta a api.wordpress.org e l'md5 di circa 2.000 file. Gira solo nel controllo
+ * col ricalcolo (refresh=1) e al massimo una volta ogni 20 ore; prima se e' cambiata la
+ * versione o se l'ultimo esito non era "ok" (15 minuti: si vede subito un file sistemato).
+ * Tra un controllo e l'altro lo stato risponde col risultato salvato, senza rifare niente.
+ * ------------------------------------------------------------------------- */
+if (!defined('TDPANOP_INTEGRITY_TTL')) {
+    define('TDPANOP_INTEGRITY_TTL', 20 * 3600);
+    define('TDPANOP_INTEGRITY_RETRY', 15 * 60);        // dopo un esito "modified"
+    define('TDPANOP_INTEGRITY_FAIL_RETRY', 3600);      // dopo impronte non scaricate
+    define('TDPANOP_INTEGRITY_HTTP', 10);              // secondi per api.wordpress.org
+    define('TDPANOP_INTEGRITY_LIST', 50);
+}
+
+/** Lingua del pacchetto di WordPress installato: quella delle impronte da confrontare. */
+function tdpanop_core_locale(): string
+{
+    $loc = isset($GLOBALS['wp_local_package']) ? (string) $GLOBALS['wp_local_package'] : '';
+    return $loc !== '' ? $loc : 'en_US';
+}
+
+/** Esito salvato dell'ultimo controllo, senza rifarlo. */
+function tdpanop_core_integrity_saved(): array
+{
+    $saved = get_option('tdpanop_core_integrity');
+    return is_array($saved) ? $saved : ['state' => 'never'];
+}
+
+/** Va rifatto? Si', se mai fatto, se versione o lingua sono cambiate o se e' vecchio. */
+function tdpanop_core_integrity_due(array $saved, string $ver, string $loc): bool
+{
+    if (empty($saved['checked']) || ($saved['version'] ?? '') !== $ver || ($saved['locale'] ?? '') !== $loc) {
+        return true;
+    }
+    $age = time() - (int) $saved['checked'];
+    $state = (string) ($saved['state'] ?? '');
+    return $age >= ($state === 'ok' ? TDPANOP_INTEGRITY_TTL : ($state === 'failed' ? TDPANOP_INTEGRITY_FAIL_RETRY : TDPANOP_INTEGRITY_RETRY));
+}
+
+/** Impronte ufficiali: la lingua del sito, poi l'inglese (lingua usata in 'locale'). */
+function tdpanop_core_checksums(string $ver, string $loc): array
+{
+    if (!function_exists('get_core_checksums')) {
+        require_once ABSPATH . 'wp-admin/includes/update.php';
+    }
+    // WordPress da' a questa richiesta 3 secondi fuori dal cron e 30 nel cron: qui 10, cosi'
+    // un hosting lento ce la fa e un wordpress.org che non risponde non blocca lo stato
+    $cron = function ($args, $url) {
+        if (strpos((string) $url, '/core/checksums/') !== false) {
+            $args['timeout'] = TDPANOP_INTEGRITY_HTTP;
+        }
+        return $args;
+    };
+    add_filter('http_request_args', $cron, 999, 2);
+    try {
+        foreach (array_unique([$loc, 'en_US']) as $try) {
+            $sums = get_core_checksums($ver, $try);
+            if (is_array($sums) && $sums) {
+                return ['sums' => $sums, 'locale' => $try];
+            }
+        }
+    } finally {
+        remove_filter('http_request_args', $cron, 999);
+    }
+    return ['sums' => [], 'locale' => ''];
+}
+
+function tdpanop_core_integrity_run(string $ver, string $loc): array
+{
+    $out = ['state' => 'failed', 'checked' => time(), 'version' => $ver, 'locale' => $loc,
+            'modified' => [], 'missing' => [], 'extra' => [], 'n_modified' => 0, 'n_missing' => 0,
+            'n_extra' => 0, 'files' => 0, 'error' => ''];
+    $got = tdpanop_core_checksums($ver, $loc);
+    if (!$got['sums']) {
+        $out['error'] = 'impronte ufficiali non scaricate da api.wordpress.org';
+        return $out;
+    }
+    $out['sums_locale'] = $got['locale'];
+    $root = rtrim(ABSPATH, '/') . '/';
+    $known = [];
+    foreach ($got['sums'] as $file => $md5) {
+        $file = (string) $file;
+        if (strpos($file, 'wp-content/') === 0) {
+            continue;
+        }
+        $known[$file] = true;
+        $out['files']++;
+        $path = $root . $file;
+        if (!is_file($path)) {
+            $out['n_missing']++;
+            if (count($out['missing']) < TDPANOP_INTEGRITY_LIST) {
+                $out['missing'][] = $file;
+            }
+        } elseif (@md5_file($path) !== $md5) {
+            $out['n_modified']++;
+            if (count($out['modified']) < TDPANOP_INTEGRITY_LIST) {
+                $out['modified'][] = $file;
+            }
+        }
+    }
+    // file in piu' dentro wp-admin e wp-includes: li' WordPress non lascia niente di suo oltre
+    // ai file elencati, ed e' il posto preferito per nascondere uno script estraneo
+    foreach (['wp-admin', 'wp-includes'] as $dir) {
+        if (!is_dir($root . $dir)) {
+            continue;
+        }
+        try {
+            $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . $dir, FilesystemIterator::SKIP_DOTS),
+                                                RecursiveIteratorIterator::LEAVES_ONLY, RecursiveIteratorIterator::CATCH_GET_CHILD);
+            foreach ($it as $f) {
+                if (!$f->isFile()) {
+                    continue;
+                }
+                $rel = substr(str_replace('\\', '/', $f->getPathname()), strlen($root));
+                if (isset($known[$rel]) || basename($rel) === '.htaccess' || basename($rel) === 'error_log'
+                    || basename($rel) === '.user.ini' || basename($rel) === 'php.ini') {
+                    continue;   // file che l'hosting mette lui (regole, log, impostazioni PHP)
+                }
+                $out['n_extra']++;
+                if (count($out['extra']) < TDPANOP_INTEGRITY_LIST) {
+                    $out['extra'][] = $rel;
+                }
+            }
+        } catch (\Throwable $e) {
+            // cartella non leggibile: si controlla quello che si puo'
+        }
+    }
+    $out['state'] = ($out['n_modified'] || $out['n_extra']) ? 'modified' : 'ok';
+    return $out;
+}
+
+/** Esito per lo stato: rifatto solo se serve e se il controllo e' col ricalcolo. */
+function tdpanop_core_integrity(bool $refresh): array
+{
+    $ver = (string) get_bloginfo('version');
+    $loc = tdpanop_core_locale();
+    $saved = tdpanop_core_integrity_saved();
+    if ($refresh && $ver !== '' && tdpanop_core_integrity_due($saved, $ver, $loc)
+        && !get_transient('tdpanop_integrity_running')) {
+        set_transient('tdpanop_integrity_running', 1, 120);   // due controlli insieme: uno solo lavora
+        try {
+            $saved = tdpanop_core_integrity_run($ver, $loc);
+            update_option('tdpanop_core_integrity', $saved, false);
+        } finally {
+            delete_transient('tdpanop_integrity_running');
+        }
+    }
+    if (!empty($saved['checked']) && ($saved['version'] ?? '') !== $ver) {
+        // controllo fatto su un'altra versione (core aggiornato nel frattempo): non vale piu'
+        $saved = ['state' => 'never'];
+    }
+    return $saved;
+}
+
+/* ---------------------------------------------------------------------------
  * Copia prima dell'aggiornamento e ripristino.
  * Prima di aggiornare un plugin o un tema, la sua cartella viene zippata in
  * wp-content/uploads/sentinel-backups/ ({tipo}-{slug}-{versione}-{data}.zip). Il pannello
@@ -1169,6 +1330,8 @@ function tdpanop_status($req = null)
         // aggiornamenti automatici di WordPress: "wp-config" (spenti in wp-config.php),
         // "blocked" (spenti dal connettore) o "allowed" (lasciati a WordPress)
         'wp_auto_updates' => tdpanop_auto_updates_state(),
+        // file del core confrontati con le impronte di wordpress.org (vedi tdpanop_core_integrity)
+        'core_integrity' => tdpanop_core_integrity($forceRefresh),
     ], 200);
 }
 

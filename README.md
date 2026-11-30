@@ -109,6 +109,15 @@ The data shown is a demo fleet with made-up names.
 - **Server management**: where each site lives, grouped by server (the domain's IP) with the name you give
   it, a button to the hosting panel and a note; search a site to know which hosting it is on.
   No server statistics: nothing is measured on the hostings
+- **Extensions of the whole fleet**: one row per site and extension, from the last check, sortable
+  by extension, site or version, with filters (to update, not at the fleet's highest, up to date,
+  failed, locked, type, CMS, installed version) and a button that resets everything
+- **Core file integrity** (WordPress, connector 2.42+): once a day the connector compares the
+  WordPress files with the official wordpress.org checksums for the site's version and language.
+  Changed files and extra files inside wp-admin and wp-includes show in Overview, among the
+  dashboard warnings and in the Log; missing files are listed but do not count
+- **Filterable site history** (plugins, themes, core, translations, failed, restorable) and **Copy
+  details** on every unsuccessful row: site, versions, connector, PHP and the full message
 - **Abandoned plugins**: every WordPress plugin of the fleet with the author's last update, the
   tested-up-to version and the closures taken from wordpress.org (refreshed weekly) — closed
   plugins and plugins idle for years, with the sites that still run them

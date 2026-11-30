@@ -1,0 +1,128 @@
+"""File del core confrontati con le impronte di wordpress.org (connettore WordPress 2.42+).
+
+Il connettore manda "core_integrity" nello stato; Sentinel lo salva sul sito, lo mostra in
+Panoramica, lo mette tra gli avvisi della dashboard quando ci sono file diversi e scrive una
+riga nel Registro quando un sito passa a "file modificati" (o cambia l'elenco)."""
+import json
+import unittest
+from unittest.mock import patch
+
+import test_screenshot_schedule as fixtures
+from sqlalchemy import select
+
+from app import connectors
+from app.models import EventLog, Extension, Site
+from app.problems import site_problems
+from app.routers import plugins as rplugins
+
+
+def status(ci=None, exts=None):
+    d = {"cms": "wp", "connector": "2.42.0", "core": {"current": "7.1.5", "latest": "7.1.5", "update": False},
+         "extensions": exts or []}
+    if ci is not None:
+        d["core_integrity"] = ci
+    return d
+
+
+def ci(state, modified=(), extra=(), missing=()):
+    return {"state": state, "checked": 1796050000, "version": "7.1.5", "locale": "it_IT", "sums_locale": "it_IT",
+            "modified": list(modified), "extra": list(extra), "missing": list(missing),
+            "n_modified": len(modified), "n_extra": len(extra), "n_missing": len(missing), "files": 3339, "error": ""}
+
+
+class CoreIntegrityTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        await fixtures.SchedulerTests.asyncSetUp(self)
+        self.sid = await fixtures.SchedulerTests.add_site(self, status="ok", cms="wp")
+
+    async def asyncTearDown(self):
+        await fixtures.SchedulerTests.asyncTearDown(self)
+
+    async def check(self, data):
+        async def fetch(site, timeout=20.0, force=False):
+            return data
+        with patch.object(connectors, "fetch_status", fetch):
+            async with self.sessions() as s:
+                site = await s.get(Site, self.sid)
+                await connectors.apply_status(s, site, force=True)
+                await s.commit()
+        async with self.sessions() as s:
+            site = await s.get(Site, self.sid)
+            logs = (await s.execute(select(EventLog).where(EventLog.category == "security"))).scalars().all()
+            return site, logs
+
+    async def test_clean_core_is_saved_without_log_or_warning(self):
+        site, logs = await self.check(status(ci("ok", missing=["readme.html"])))
+        self.assertEqual(site.core_integrity, "ok")
+        self.assertIsNotNone(site.core_integrity_at)
+        self.assertEqual(json.loads(site.core_integrity_info)["missing"], ["readme.html"])
+        self.assertEqual(logs, [])
+        self.assertEqual([p for p in site_problems(site) if p["kind"] == "core_files"], [])
+
+    async def test_modified_files_go_to_the_log_once_and_to_the_dashboard(self):
+        data = status(ci("modified", modified=["wp-includes/class-wp-query.php"], extra=["wp-includes/css/x-cache.php"]))
+        site, logs = await self.check(data)
+        self.assertEqual(site.core_integrity, "modified")
+        self.assertEqual(len(logs), 1)
+        self.assertIn("wp-includes/class-wp-query.php, wp-includes/css/x-cache.php", logs[0].message)
+        probs = [p for p in site_problems(site) if p["kind"] == "core_files"]
+        self.assertEqual(probs[0]["text"], "wp-includes/class-wp-query.php, wp-includes/css/x-cache.php")
+        # stesso elenco al controllo dopo: niente seconda riga
+        _site, logs = await self.check(data)
+        self.assertEqual(len(logs), 1)
+        # elenco cambiato: riga nuova
+        _site, logs = await self.check(status(ci("modified", modified=["wp-login.php"])))
+        self.assertEqual(len(logs), 2)
+
+    async def test_old_connector_leaves_the_field_empty(self):
+        site, _logs = await self.check(status())
+        self.assertEqual(site.core_integrity, "")
+
+    async def test_garbage_is_ignored(self):
+        site, _logs = await self.check(status({"state": "boh"}))
+        self.assertEqual(site.core_integrity, "")
+        site, _logs = await self.check(status("non un dizionario"))
+        self.assertEqual(site.core_integrity, "")
+
+    async def test_many_files_are_counted_in_the_warning(self):
+        files = [f"wp-admin/f{i}.php" for i in range(7)]
+        site, _logs = await self.check(status(ci("modified", modified=files)))
+        p = [p for p in site_problems(site) if p["kind"] == "core_files"][0]
+        self.assertTrue(p["text"].endswith(" e altri 4"))
+
+
+class FleetExtensionsTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        await fixtures.SchedulerTests.asyncSetUp(self)
+
+    async def asyncTearDown(self):
+        await fixtures.SchedulerTests.asyncTearDown(self)
+
+    async def test_rows_and_highest_version_in_the_fleet(self):
+        a = await fixtures.SchedulerTests.add_site(self, status="ok", cms="wp")
+        b = await fixtures.SchedulerTests.add_site(self, status="ok", cms="wp")
+        off = await fixtures.SchedulerTests.add_site(self, status="ok", cms="wp")
+        async with self.sessions() as s:
+            (await s.get(Site, b)).locked_items = json.dumps(["plugin:elementor-pro"])
+            (await s.get(Site, off)).enabled = False
+            s.add_all([
+                Extension(site_id=a, type="plugin", name="Elementor Pro", slug="elementor-pro", current_version="4.10.1"),
+                Extension(site_id=b, type="plugin", name="Elementor Pro", slug="elementor-pro", current_version="4.9.3"),
+                Extension(site_id=a, type="plugin", name="Yoast SEO", slug="wordpress-seo", current_version="28.6",
+                          new_version="28.7", update_available=True),
+                Extension(site_id=off, type="plugin", name="Elementor Pro", slug="elementor-pro", current_version="5.0"),
+            ])
+            await s.commit()
+        async with self.sessions() as s:
+            rows = (await rplugins.fleet(s))["rows"]
+        by = {(r["site_id"], r["slug"]): r for r in rows}
+        self.assertEqual(len(rows), 3)                                   # il sito spento non c'e'
+        self.assertEqual(by[(a, "elementor-pro")]["top"], "4.10.1")      # 4.10 > 4.9, non in ordine alfabetico
+        self.assertFalse(by[(a, "elementor-pro")]["behind"])
+        self.assertTrue(by[(b, "elementor-pro")]["behind"])
+        self.assertTrue(by[(b, "elementor-pro")]["locked"])
+        self.assertEqual((by[(a, "wordpress-seo")]["update"], by[(a, "wordpress-seo")]["new"]), (True, "28.7"))
+
+
+if __name__ == "__main__":
+    unittest.main()

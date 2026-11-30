@@ -283,6 +283,7 @@ table.tbl { width: 100%; min-width: 760px; border-collapse: collapse; }
 .brand-preview.favicon-preview img { width:44px; height:44px; }
 
 /* ---------- responsive ---------- */
+.only-m { display: none; }   /* solo su telefono (dentro la media query) */
 @media (max-width: 960px) {
   .grid.kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .app { grid-template-columns: 1fr; }
@@ -300,6 +301,7 @@ table.tbl { width: 100%; min-width: 760px; border-collapse: collapse; }
   .tbl.responsive tr { display: block; border-bottom: 1px solid var(--bd); padding: 10px 12px; }
   .tbl.responsive td { display: block; border: none; padding: 3px 0; }
   .tbl.responsive td.hide-m { display: none; }
+  .only-m { display: inline; }
   .tbl.responsive .acts { opacity: 1; justify-content: flex-start; margin-top: 6px; }
   .selbar { bottom: 10px; }
 }

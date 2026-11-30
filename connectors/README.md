@@ -4,7 +4,7 @@ Sentinel TD talks to each website through a small connector installed on the sit
 
 | Platform | Source | Current version |
 |---|---|---|
-| WordPress | `wordpress/td-panopticon/` | 2.41.10 |
+| WordPress | `wordpress/td-panopticon/` | 2.42.0 |
 | Joomla 4/5/6 | `joomla/plg_system_tdpanopticon/` | 1.43.3 |
 
 The internal identifiers (`td-panopticon` folder, `tdpanopticon` Joomla element, REST
@@ -87,6 +87,13 @@ what the site sends *out*.
   package it returned empty name, type and version: the installed ids now come from
   `onExtensionAfterInstall`. The plugin and module caches are cleaned after enabling. A template
   is only enabled in the extensions table: the site's default style is not changed.
+- WordPress 2.42.0: the status carries `core_integrity`, the WordPress core files compared with
+  the official wordpress.org checksums for the site's version and language (like
+  `wp core verify-checksums`), `wp-content` excluded. `state` is `never`, `ok`, `modified` (changed
+  files, or extra files inside `wp-admin`/`wp-includes`) or `failed` (checksums not downloaded);
+  missing files are listed but keep `ok`. It runs only in the status with `refresh=1`: every 20
+  hours, 15 minutes after `modified`, one hour after `failed`, at once when the version changes.
+  The plain status answers with the saved result. Checksums request: 10 seconds.
 - WordPress 2.41.10: only the last copy of each plugin or theme is kept in
   `wp-content/uploads/sentinel-backups/` (it was two). The older one goes at the next update of
   that item, or after 14 days. The copies of a plugin whose slug

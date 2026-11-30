@@ -89,6 +89,9 @@ class SiteOut(BaseModel):
     relay_mode: bool = False
     relay_seen_at: datetime | None = None
     backup_mode: str = ""         # copia prima degli aggiornamenti: "" come in Impostazioni, "on", "off"
+    # file del core (WP, connettore 2.42+): "", "never", "ok", "modified", "failed"
+    core_integrity: str = ""
+    core_integrity_at: datetime | None = None
 
 
 class SiteDetailOut(SiteOut):
@@ -101,6 +104,7 @@ class SiteDetailOut(SiteOut):
     extensions: list[ExtensionOut] = []
     updates_unverified_at: datetime | None = None
     locked: list[str] = []   # componenti bloccati alla versione installata
+    core_integrity_info: str = ""   # JSON: file cambiati, in piu', mancanti, lingua, errore
 
 
 class LoginIn(BaseModel):

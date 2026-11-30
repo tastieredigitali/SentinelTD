@@ -118,6 +118,17 @@ I dati mostrati sono un parco di prova con nomi inventati (interfaccia in ingles
 - **Gestione server**: dove sta ogni sito, raggruppati per server (l'IP del dominio) con il nome che gli
   dai, un pulsante al pannello dell'hosting e un appunto; cerchi un sito e sai su che hosting sta.
   Nessuna statistica: sugli hosting non si misura niente
+- **Estensioni di tutto il parco**: una riga per sito ed estensione, dall'ultimo controllo, con
+  ordinamento per estensione, sito o versione, filtri (da aggiornare, non all'ultima del parco,
+  aggiornate, fallite, bloccate, tipo, CMS, versione installata) e un pulsante che azzera tutto.
+  "Non all'ultima del parco" trova i siti rimasti indietro anche quando il CMS non propone niente
+- **File del core integri** (WordPress, connettore 2.42+): una volta al giorno il connettore
+  confronta i file di WordPress con le impronte ufficiali di wordpress.org per versione e lingua
+  del sito. File cambiati o file in più dentro wp-admin e wp-includes finiscono in Panoramica,
+  tra gli avvisi della dashboard e nel Registro; i file mancanti si vedono ma non contano
+- **Storico del sito filtrabile** (plugin, temi, core, traduzioni, falliti, ripristinabili) e
+  **Copia dettagli** su ogni riga non riuscita: sito, versioni, connettore, PHP e messaggio
+  completo, da incollare in una segnalazione
 - **Plugin abbandonati**: tutti i plugin WordPress del parco con l'ultimo aggiornamento dell'autore,
   la versione "testato fino a" e le chiusure prese da wordpress.org (aggiornate ogni settimana) —
   plugin chiusi e plugin fermi da anni, con i siti che li usano ancora

@@ -44,6 +44,9 @@ function sentinel() {
     drep: { from: '', to: '', range: 'q3', mode: 'all', folder: '', ids: [], filter: '', history: true, failed: true, format: 'pdf', busy: false, oldest: '' },
     rep: { cfg: null, template: '', defaultTemplate: '', periods: [], period: '', scopes: [], scope: '__all__', trend: null, trendMonths: 12, html: '', busy: false, msg: '', err: '', advanced: false, dirty: false, savedAt: '' },
     plug: { data: null, q: '', filter: 'watch', open: {}, busy: false, groupBy: 'plugin' },
+    // Estensioni del parco: una riga per sito ed estensione, dall'ultimo controllo
+    fx: { rows: [], loaded: false, busy: false, q: '', type: '', cms: '', state: '', ver: '' },
+    siteHistType: '', integOpen: false,
     srvpg: { list: [], q: '', open: {}, editing: '', busy: false, cred: {} },
     srvCreds: {}, srvReveal: {},
     evl: { items: [], total: 0, counts: {}, q: '', category: '', level: '', range: '7', since: '', until: '', open: {}, busy: false },   // Registro   // pagina Server: dove sta ogni sito
@@ -292,7 +295,7 @@ function sentinel() {
       else if (p[0] === 'site') { r.page = 'site'; r.siteId = parseInt(p[1]); r.tab = ['overview','ext','history'].includes(p[2]) ? p[2] : 'overview'; }
       else if (p[0] === 'expiries') r.page = 'domain-expiries'; // compatibilità bookmark vecchi
       else if (p[0] === 'domains' || p[0] === 'customers') { r.page = 'domains'; r.clientId = /^\d+$/.test(p[1] || '') ? parseInt(p[1]) : null; }
-      else if (['security', 'history', 'settings', 'notifications', 'account', 'domain-expiries', 'component-expiries', 'reports', 'clients', 'stats', 'plugins', 'servers', 'eventlog'].includes(p[0])) r.page = p[0];
+      else if (['security', 'history', 'settings', 'notifications', 'account', 'domain-expiries', 'component-expiries', 'reports', 'clients', 'stats', 'plugins', 'servers', 'eventlog', 'extensions'].includes(p[0])) r.page = p[0];
       // entrando in un sito dalla lista di una cartella, "← siti" riporta a quella cartella (prima
       // tornava sempre a tutti i siti). Cambiare scheda nel sito non lo cambia; da altre pagine
       // (dashboard, ricerca, plugin...) si torna a tutti i siti.
@@ -307,7 +310,7 @@ function sentinel() {
     async _onRoute() {
       if (!this.token) return;
       this.selMode = false; this.selIds = [];
-      if (this.route.page === 'site' && this.route.siteId) await this.loadDetail(this.route.siteId);
+      if (this.route.page === 'site' && this.route.siteId) { if (!this.detail || this.detail.id !== this.route.siteId) { this.siteHistType = ''; this.integOpen = false; } await this.loadDetail(this.route.siteId); }
       if (this.route.page === 'security') await this.loadSecurity();
       if (this.route.page === 'history') await this.loadHistory();
       if (this.route.page === 'dashboard') { await this.loadDashboard(); }
@@ -324,6 +327,7 @@ function sentinel() {
         else if (this.cust.tab === 'settings') this.loadDnsCfg();
       }
       if (this.route.page === 'plugins') { await this.loadPluginCatalog(); }
+      if (this.route.page === 'extensions') { await this.loadFleetExt(); }
       if (this.route.page === 'servers') { await this.loadPrefs(); await this.loadServersPage(); }
       if (this.route.page === 'eventlog') { await this.loadEventLog(); }
       if (this.route.page === 'domain-expiries') { await this.loadPrefs(); await this.loadDomainExpiries(); }
@@ -395,6 +399,69 @@ function sentinel() {
       return this.history.filter(h => (!t || (t === 'failed' ? (!h.ok && !h.retry) : (t === 'backup' ? (h.ok && h.backup) : h.type === t)))
         && (!q || (h.site_name || '').toLowerCase().includes(q) || (h.name || '').toLowerCase().includes(q) || (h.slug || '').toLowerCase().includes(q)));
     },
+    // Storico del sito: stessi filtri della pagina Storico
+    get siteHistoryRows() {
+      const t = this.siteHistType;
+      return this.siteHistory.filter(h => !t || (t === 'failed' ? (!h.ok && !h.retry) : (t === 'backup' ? (h.ok && h.backup) : h.type === t)));
+    },
+    histCount(t) { return this.siteHistory.filter(h => t === 'failed' ? (!h.ok && !h.retry) : (t === 'backup' ? (h.ok && h.backup) : h.type === t)).length; },
+    // dettagli di una riga dello storico, da incollare in chat o in una segnalazione: niente
+    // token ne' chiavi, solo quello che serve a capire cosa e' successo
+    histDetails(h) {
+      const s = (this.detail && this.detail.id === h.site_id) ? this.detail : (this.sites.find(x => x.id === h.site_id) || {});
+      const at = h.at ? new Date(h.at) : null;
+      const out = [
+        'Sentinel TD ' + (this.meta.version || ''),
+        'Sito: ' + (s.name || h.site_name || '') + (s.url ? ' (' + s.url + ')' : ''),
+        'CMS: ' + ((s.cms || h.cms) === 'wp' ? 'WordPress' : 'Joomla') + ' ' + (s.core_current || '') + ' · PHP ' + (s.php_version || '?') + ' · connettore ' + (s.connector_version || '?') + (s.relay_mode ? ' · modalità firewall' : ''),
+        'Quando: ' + (at ? at.toLocaleString(typeof I18n !== 'undefined' ? I18n.locale : undefined) + ' (' + at.toISOString() + ')' : '?'),
+        'Cosa: ' + h.name + ' (' + h.type + (h.slug ? ', ' + h.slug : '') + ') ' + (h.from || '?') + ' → ' + (h.to || '?'),
+        'Esito: ' + (h.ok ? 'riuscito' : (h.retry ? 'da riprovare' : 'non riuscito')),
+      ];
+      if (h.error) out.push('Messaggio: ' + h.error);
+      if (h.backup) out.push('Copia: ' + h.backup);
+      return out.join('\n');
+    },
+    copyHist(h) { this.copyText(this.histDetails(h), 'Dettagli copiati'); },
+    // file del core (connettore WordPress 2.42+)
+    integ(d) {
+      let i = {}; try { i = JSON.parse((d && d.core_integrity_info) || '{}') || {}; } catch (e) { i = {}; }
+      return { modified: i.modified || [], extra: i.extra || [], missing: i.missing || [], nMod: i.n_modified || 0, nExtra: i.n_extra || 0, nMiss: i.n_missing || 0,
+               files: i.files || 0, locale: i.locale || '', sumsLocale: i.sums_locale || '', error: i.error || '' };
+    },
+    integBadge(d) {
+      const st = d && d.core_integrity;
+      if (!st) return { cls: '', text: d && d.cms === 'wp' ? 'connettore da aggiornare (2.42)' : 'solo WordPress' };
+      if (st === 'never') return { cls: '', text: 'mai controllati' };
+      if (st === 'failed') return { cls: 'warn', text: 'controllo non riuscito' };
+      if (st === 'ok') return { cls: 'ok', text: 'integri' };
+      const i = this.integ(d), parts = [];
+      if (i.nMod) parts.push(i.nMod + ' ' + this.pl(i.nMod, 'modificato', 'modificati'));
+      if (i.nExtra) parts.push(i.nExtra + ' in più');
+      return { cls: 'err', text: parts.join(' · ') || 'modificati' };
+    },
+    // Estensioni del parco
+    async loadFleetExt() {
+      this.fx.busy = true;
+      try { const r = await this.api('/api/plugins/fleet'); if (r.ok) { this.fx.rows = (await r.json()).rows || []; this.fx.loaded = true; } }
+      finally { this.fx.busy = false; }
+    },
+    get fxFiltered() {
+      const f = this.fx, q = (f.q || '').trim().toLowerCase(), v = (f.ver || '').trim();
+      return this.fx.rows.filter(r => (!f.type || r.type === f.type) && (!f.cms || r.cms === f.cms)
+        && (!f.state || (f.state === 'update' ? (r.update && !r.locked) : f.state === 'behind' ? r.behind : f.state === 'current' ? (!r.update && !r.behind) : f.state === 'failed' ? r.failed : f.state === 'locked' ? r.locked : true))
+        && (!v || (r.current || '').startsWith(v))
+        && (!q || r.name.toLowerCase().includes(q) || r.slug.toLowerCase().includes(q) || r.site.toLowerCase().includes(q)));
+    },
+    get fxRows() {
+      if (this.tsort.fx) return this.tSorted('fx', this.fxFiltered);
+      // di base: per estensione, poi per sito
+      return [...this.fxFiltered].sort((a, b) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' }) || a.site.localeCompare(b.site, 'it', { sensitivity: 'base' }));
+    },
+    get fxTypes() { return [...new Set(this.fx.rows.map(r => r.type))].sort(); },
+    get fxDirty() { const f = this.fx; return !!(f.q || f.type || f.cms || f.state || f.ver || this.tsort.fx); },
+    fxReset() { Object.assign(this.fx, { q: '', type: '', cms: '', state: '', ver: '' }); const t = { ...this.tsort }; delete t.fx; this.tsort = t; },
+    fxCount(st) { return this.fx.rows.filter(r => st === 'update' ? (r.update && !r.locked) : st === 'behind' ? r.behind : st === 'failed' ? r.failed : 0).length; },
     // storico diviso per giorno, per la pagina Storico
     get historyByDay() {
       const out = []; let cur = null;
@@ -1946,6 +2013,7 @@ function sentinel() {
     get tGetters() {
       const ver = v => String(v || '');
       return {
+        fx: { site: r => r.site, name: r => r.name, type: r => r.type, cur: r => ver(r.current), avail: r => r.new ? ver(r.new) : null, top: r => ver(r.top) },
         ext: { name: e => e.name, type: e => e.type, cur: e => ver(e.current_version), avail: e => e.update_available ? ver(e.new_version) : null, state: e => this.isLocked(e) ? 2 : (e.update_available ? 0 : 1) },
         comp: { name: x => x.name, platform: x => x.platform, provider: x => x.provider, date: x => x.expires_at, left: x => x.expires_at },
         sec: { sev: m => ({ critical: 0, high: 1, medium: 2, low: 3 })[m.severity] ?? 4, site: m => m.site_name, ext: m => m.ext_name || m.ext_slug, cve: m => m.cve_id, cur: m => ver(m.site_version), fix: m => ver(m.version_fixed) },
@@ -1967,15 +2035,15 @@ function sentinel() {
     },
     // problemi della riga chiusa, a parole: "1 spazio · 1 PHP · 2 domini"
     problemWords(g) {
-      const w = { offline: ['offline', 'offline'], slow: ['server lento', 'server lenti'], space: ['spazio', 'spazio'], failed: ['aggiornamento fallito', 'aggiornamenti falliti'], php: ['PHP', 'PHP'], domain: ['dominio', 'domini'], dns: ['verifica DNS', 'verifiche DNS'], check: ['verifica da confermare', 'verifiche da confermare'] };
+      const w = { offline: ['offline', 'offline'], slow: ['server lento', 'server lenti'], space: ['spazio', 'spazio'], failed: ['aggiornamento fallito', 'aggiornamenti falliti'], core_files: ['file del core modificati', 'file del core modificati'], php: ['PHP', 'PHP'], domain: ['dominio', 'domini'], dns: ['verifica DNS', 'verifiche DNS'], check: ['verifica da confermare', 'verifiche da confermare'] };
       return Object.keys(w).filter(k => g.problem_counts && g.problem_counts[k]).map(k => ({ kind: k, n: g.problem_counts[k], label: g.problem_counts[k] === 1 ? w[k][0] : w[k][1] }));
     },
-    problemLong(k) { return { offline: 'offline', slow: 'server lento: il connettore non risponde in tempo', space: 'spazio quasi esaurito', failed: 'aggiornamenti falliti', php: 'PHP fuori supporto', domain: 'dominio scaduto', dns: 'verifica DNS non riuscita', check: 'verifica da confermare' }[k] || k; },
-    problemSev(k) { return ({ offline: 'err', domain: 'err', failed: 'warn', dns: 'warn', check: 'warn', php: 'info' })[k] || 'info'; },
+    problemLong(k) { return { core_files: 'file del core diversi da quelli ufficiali di WordPress', offline: 'offline', slow: 'server lento: il connettore non risponde in tempo', space: 'spazio quasi esaurito', failed: 'aggiornamenti falliti', php: 'PHP fuori supporto', domain: 'dominio scaduto', dns: 'verifica DNS non riuscita', check: 'verifica da confermare' }[k] || k; },
+    problemSev(k) { return ({ offline: 'err', core_files: 'err', domain: 'err', failed: 'warn', dns: 'warn', check: 'warn', php: 'info' })[k] || 'info'; },
     siteSev(s) { const r = { err: 0, warn: 1, info: 2 }; return s.problems.map(p => this.problemSev(p.kind)).sort((a, b) => r[a] - r[b])[0] || 'info'; },
-    problemShort(k) { return { offline: 'offline', slow: 'server lento', dns: 'verifica DNS', check: 'verifica da confermare', failed: 'aggiornamenti falliti', php: 'PHP vecchio', domain: 'dominio scaduto' }[k] || k; },
+    problemShort(k) { return { core_files: 'file del core', offline: 'offline', slow: 'server lento', dns: 'verifica DNS', check: 'verifica da confermare', failed: 'aggiornamenti falliti', php: 'PHP vecchio', domain: 'dominio scaduto' }[k] || k; },
     monthMax(months) { return Math.max(1, ...(months || []).map(m => m.ok + m.failed)); },
-    problemIcon(k) { return { offline: '🔴', dns: '🌐', failed: '⚠️', php: '🐘', domain: '🌐' }[k] || '•'; },
+    problemIcon(k) { return { core_files: '🛡', offline: '🔴', dns: '🌐', failed: '⚠️', php: '🐘', domain: '🌐' }[k] || '•'; },
     get srvLabelList() { return [...new Set(Object.values((this.prefs && this.prefs.server_labels) || {}))].sort((a, b) => a.localeCompare(b, 'it')); },
     // ---------- Registro ----------
     get evlCats() {
@@ -2856,7 +2924,7 @@ function sentinel() {
       const out = [];
       // stessi problemi della dashboard e dei report: un aggiornamento fallito conta solo finche' e'
       // ancora fallito (prima veniva dallo storico e restava li' una settimana anche se risolto)
-      const lab = { offline: 'Offline', space: 'Spazio quasi esaurito', failed: 'Aggiornamenti falliti', logs: 'Log grandi', php: 'PHP fuori supporto', domain: 'Dominio scaduto', dns: 'Verifica DNS non riuscita', check: 'Verifica da confermare' };
+      const lab = { core_files: 'File del core modificati', offline: 'Offline', space: 'Spazio quasi esaurito', failed: 'Aggiornamenti falliti', logs: 'Log grandi', php: 'PHP fuori supporto', domain: 'Dominio scaduto', dns: 'Verifica DNS non riuscita', check: 'Verifica da confermare' };
       if (this.sec.summary && (this.sec.summary.critical || this.sec.summary.exploited)) out.push({ kind: 'err', text: ((window.I18n && I18n.t) ? I18n.t('{0} vulnerabilità critiche, {1} sfruttate attivamente') : '{0} vulnerabilità critiche, {1} sfruttate attivamente').replace('{0}', this.sec.summary.critical).replace('{1}', this.sec.summary.exploited), link: 'security' });
       for (const p of this.problems) {
         const site = this.sites.find(s => s.id === p.site_id);

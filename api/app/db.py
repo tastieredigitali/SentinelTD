@@ -181,6 +181,10 @@ async def run_migrations(conn) -> None:
         # core appena uscito: quando Sentinel ha visto la versione da installare (2.55.0)
         "ALTER TABLE sites ADD COLUMN IF NOT EXISTS core_seen_version VARCHAR(40) NOT NULL DEFAULT ''",
         "ALTER TABLE sites ADD COLUMN IF NOT EXISTS core_seen_at TIMESTAMPTZ NULL",
+        # integrita' dei file del core (2.56.0)
+        "ALTER TABLE sites ADD COLUMN IF NOT EXISTS core_integrity VARCHAR(12) NOT NULL DEFAULT ''",
+        "ALTER TABLE sites ADD COLUMN IF NOT EXISTS core_integrity_at TIMESTAMPTZ NULL",
+        "ALTER TABLE sites ADD COLUMN IF NOT EXISTS core_integrity_info TEXT NOT NULL DEFAULT ''",
     ):
         await conn.execute(text(ddl))
 
