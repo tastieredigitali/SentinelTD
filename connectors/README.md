@@ -4,7 +4,7 @@ Sentinel TD talks to each website through a small connector installed on the sit
 
 | Platform | Source | Current version |
 |---|---|---|
-| WordPress | `wordpress/td-panopticon/` | 2.42.0 |
+| WordPress | `wordpress/td-panopticon/` | 2.42.1 |
 | Joomla 4/5/6 | `joomla/plg_system_tdpanopticon/` | 1.43.3 |
 
 The internal identifiers (`td-panopticon` folder, `tdpanopticon` Joomla element, REST
@@ -87,6 +87,11 @@ what the site sends *out*.
   package it returned empty name, type and version: the installed ids now come from
   `onExtensionAfterInstall`. The plugin and module caches are cleaned after enabling. A template
   is only enabled in the extensions table: the site's default style is not changed.
+- WordPress 2.42.1: GP Premium's updater (mounted by GeneratePress only on `admin_init`) is
+  woken in Sentinel's requests too, so the recalculation no longer drops its entry. An empty
+  package (license missing or expired) is recognised from the upgrader skin messages and answered
+  as `reason: no_package`, which lets Sentinel install the zip from *Packages*; the GP Premium
+  license state is added to the message.
 - WordPress 2.42.0: the status carries `core_integrity`, the WordPress core files compared with
   the official wordpress.org checksums for the site's version and language (like
   `wp core verify-checksums`), `wp-content` excluded. `state` is `never`, `ok`, `modified` (changed

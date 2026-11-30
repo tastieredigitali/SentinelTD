@@ -29,6 +29,7 @@ jobs:
       - run: php tests/connector_translations.test.php
       - run: php tests/connector_core_update.test.php
       - run: php tests/connector_core_integrity.test.php
+      - run: php tests/connector_premium.test.php
       - run: php tests/connector_relay.test.php
       - run: php tests/connector_relay_admin.test.php
       - run: php tests/connector_relay_joomla.test.php

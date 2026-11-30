@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.56.2 — Connettore WordPress 2.42.1: GP Premium e prodotti a licenza senza file
+
+### Fixed
+- **GP Premium: Sentinel non vedeva l'aggiornamento che nel backend c'è.** GeneratePress monta il
+  suo aggiornatore solo quando si apre il backend; nel controllo col ricalcolo il connettore
+  cancellava la cache degli aggiornamenti e la sua voce spariva ("—" in Sentinel, 2.x proposta in
+  WordPress). Ora l'aggiornatore viene svegliato anche nelle richieste di Sentinel. Provato su
+  WordPress vero con l'aggiornatore originale di GP Premium: prima "—", ora la versione nuova.
+- **Pacchetto vuoto riconosciuto.** Quando il produttore non consegna il file (licenza assente
+  o scaduta), WordPress lo scrive solo nei messaggi e non restituisce un errore: il connettore
+  rispondeva con un testo qualunque e lo zip caricato in *Impostazioni → Pacchetti* non partiva.
+  Ora è "il server del produttore non ha consegnato il file", con lo stato della licenza GP
+  Premium tra parentesi, e Sentinel installa lo zip caricato, se c'è.
+
 ## 2.56.1 — Estensioni: "non all'ultima del parco" senza falsi ritardi
 
 ### Fixed

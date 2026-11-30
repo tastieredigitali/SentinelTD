@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Sentinel TD Agent
  * Description: Connettore di Sentinel TD: espone stato versioni/update via REST e consente aggiornamenti da remoto. Token e collegamento in Impostazioni → Sentinel TD.
- * Version: 2.42.0
+ * Version: 2.42.1
  * Author: Tastiere Digitali
  *
  * INSTALLAZIONE: carica lo zip da Plugin → Aggiungi nuovo → Carica plugin, poi attiva.
@@ -1946,6 +1946,12 @@ function tdpanop_update(WP_REST_Request $req)
         // svuota da solo: rileggerla adesso dava sempre "dati mancanti" e nascondeva l'errore
         // vero (download rifiutato, file non copiabile…). Si usa l'esito dell'installazione.
         $err = is_wp_error($res) ? $res : ((isset($skin->result) && is_wp_error($skin->result)) ? $skin->result : null);
+        if ($err === null && isset($up) && tdpanop_skin_said($skin, $up, 'no_package')) {
+            // pacchetto vuoto (licenza assente o scaduta): WordPress lo scrive solo nei messaggi
+            // dello skin e upgrade() restituisce null, senza errore. Senza questo il motivo
+            // restava un testo qualunque e il pacchetto caricato in Sentinel non partiva.
+            $err = new WP_Error('no_package', (string) $up->strings['no_package']);
+        }
         $lic = tdpanop_license_hint($slug);
         if ($err !== null && $err->get_error_code() === 'no_package') {
             // il produttore non ha consegnato il file: va fatto a mano (o con un pacchetto)
@@ -2207,6 +2213,21 @@ function tdpanop_elementor_pro_entry($file)
  * cache degli aggiornamenti lo rende sempre presente. Se il prodotto manca o cambia
  * struttura, la chiamata viene semplicemente saltata.
  */
+/** L'upgrader ha scritto nei messaggi dello skin il suo testo $key (es. 'no_package')? */
+function tdpanop_skin_said($skin, $up, string $key): bool
+{
+    if (!is_object($up) || empty($up->strings[$key]) || !method_exists($skin, 'get_upgrade_messages')) {
+        return false;
+    }
+    $needle = trim(wp_strip_all_tags((string) $up->strings[$key]));
+    foreach ((array) $skin->get_upgrade_messages() as $m) {
+        if ($needle !== '' && strpos(trim(wp_strip_all_tags((string) $m)), $needle) !== false) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function tdpanop_wake_premium_updaters()
 {
     static $done = false;
@@ -2221,6 +2242,17 @@ function tdpanop_wake_premium_updaters()
     } catch (\Throwable $e) {
         // mai bloccare un aggiornamento per questo
     }
+    // GP Premium (GeneratePress) monta il suo aggiornatore solo in admin_init, che nelle
+    // richieste di Sentinel non gira: il ricalcolo cancellava la sua voce e il pannello non
+    // vedeva l'aggiornamento che nel backend c'e' (30/11/2026, Clinica Pellegrini: 1.12.3 con
+    // la 2.1.2 proposta nel backend, "—" in Sentinel). La funzione aggiunge solo i filtri.
+    try {
+        if (function_exists('generate_premium_updater') && !did_action('admin_init')) {
+            generate_premium_updater();
+        }
+    } catch (\Throwable $e) {
+        // idem
+    }
 }
 
 /**
@@ -2229,6 +2261,15 @@ function tdpanop_wake_premium_updaters()
  */
 function tdpanop_license_hint($slug)
 {
+    if ($slug === 'gp-premium') {
+        if (trim((string) get_option('gen_premium_license_key', '')) === '') {
+            return 'nessuna licenza GP Premium inserita su questo sito';
+        }
+        $st = (string) get_option('gen_premium_license_key_status', '');
+        if ($st !== '' && $st !== 'valid') {
+            return 'stato licenza GP Premium: ' . sanitize_text_field($st);
+        }
+    }
     if ($slug === 'elementor-pro') {
         $key = (string) get_option('elementor_pro_license_key', '');
         if ($key === '') {
