@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.56.3 — Estensioni divise per CMS
+
+### Changed
+- **La pagina Estensioni ha due schede, WordPress e Joomla**, con i conteggi; i riquadri (da
+  aggiornare, non all'ultima del parco, fallite), i tipi e il totale sono quelli del CMS scelto.
+  Il confronto "più alta nel parco" era già per CMS: ora lo è anche quello che vedi. Si apre su
+  WordPress, o su Joomla se non ci sono siti WordPress.
+
 ## 2.56.2 — Connettore WordPress 2.42.1: GP Premium e prodotti a licenza senza file
 
 ### Fixed

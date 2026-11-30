@@ -2831,7 +2831,6 @@
   "Il plugin viene attivato anche se era già installato ma disattivato.": "The plugin is activated even if it was already installed but inactive.",
   "Core appena uscito: aspetta": "Core just released: wait",
   "Quando esce una versione nuova di WordPress o Joomla, nei giri automatici Sentinel aspetta questo tempo da quando la vede su un sito prima di installarla. Con \"Aggiorna\" a mano si installa subito. 0 = subito.": "When a new version of WordPress or Joomla comes out, in automatic rounds Sentinel waits this long after it first sees it on a site before installing it. With a manual \"Aggiorna\" it installs at once. 0 = at once.",
-  "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).": "Plugins, themes and extensions of every site, from the last check: no requests to the sites. \"Not at the fleet's highest\" finds the sites left behind the others even when the CMS offers no update (licensed products, private channels).",
   "il CMS propone una versione nuova": "the CMS offers a new version",
   "non all'ultima del parco": "not at the fleet's highest",
   "un altro sito ha una versione più alta": "another site has a higher version",
@@ -2872,5 +2871,6 @@
   "File del core modificati": "Core files modified",
   "file del core modificati": "core files modified",
   "file del core diversi da quelli ufficiali di WordPress": "core files different from the official WordPress ones",
-  "file del core": "core files"
+  "file del core": "core files",
+  "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri siti dello stesso CMS anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).": "Plugins, themes and extensions of every site, from the last check: no requests to the sites. \"Not at the fleet's highest\" finds the sites left behind the other sites of the same CMS even when the CMS offers no update (licensed products, private channels)."
 }

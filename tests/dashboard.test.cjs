@@ -136,7 +136,7 @@ test('mass install: plugins activated by default, themes not, Joomla back to act
   a.instSetKind('theme');a.instSetCms('joomla');
   assert.equal(a.inst.kind,'plugin');assert.equal(a.inst.activate,true);
 });
-test('fleet extensions: filters, behind the fleet, version prefix and reset',async()=>{
+test('fleet extensions: split by CMS, filters, behind the fleet, version prefix and reset',async()=>{
   const {a}=app();
   a.payloads['/api/plugins/fleet']={rows:[
     {site_id:1,site:'Uno',cms:'wp',type:'plugin',slug:'elementor-pro',name:'Elementor Pro',current:'4.4.1',new:'',update:false,locked:false,failed:false,top:'4.4.2',behind:true},
@@ -144,13 +144,15 @@ test('fleet extensions: filters, behind the fleet, version prefix and reset',asy
     {site_id:2,site:'Due',cms:'wp',type:'plugin',slug:'wordpress-seo',name:'Yoast SEO',current:'28.6',new:'28.7',update:true,locked:false,failed:true,top:'28.6',behind:false},
     {site_id:3,site:'Tre',cms:'joomla',type:'component',slug:'com_x',name:'X',current:'1.0',new:'1.1',update:true,locked:true,failed:false,top:'1.0',behind:false}]};
   a.route.page='extensions';await a._onRoute();
-  assert.equal(a.fxRows.length,4);assert.equal(a.fxRows[0].name,'Elementor Pro');assert.equal(a.fxRows[0].site,'Due');
-  assert.equal(a.fxCount('update'),1);assert.equal(a.fxCount('behind'),1);assert.equal(a.fxCount('failed'),1);   // il bloccato non conta
+  assert.equal(a.fx.cms,'wp');assert.equal(a.fxRows.length,3);assert.equal(a.fxRows[0].name,'Elementor Pro');assert.equal(a.fxRows[0].site,'Due');
+  assert.equal(a.fxCount('update'),1);assert.equal(a.fxCount('behind'),1);assert.equal(a.fxCount('failed'),1);
+  assert.equal(a.fxCmsCount('wp'),3);assert.equal(a.fxCmsCount('joomla'),1);
   a.fx.state='behind';assert.equal(a.fxRows.map(r=>r.site).join(),'Uno');
   a.fx.state='current';assert.equal(a.fxRows.map(r=>r.site).join(),'Due');
   a.fx.state='';a.fx.ver='4.4';assert.equal(a.fxRows.length,2);
-  a.fx.ver='';a.fx.cms='joomla';assert.equal(a.fxRows.length,1);
-  a.tSort('fx','site');assert(a.fxDirty);a.fxReset();assert(!a.fxDirty);assert.equal(a.fxRows.length,4);
+  a.fx.ver='';a.fxCms('joomla');assert.equal(a.fxRows.length,1);assert.equal(a.fxCount('update'),0);   // il bloccato non conta
+  a.tSort('fx','site');assert(a.fxDirty);a.fxReset();assert(!a.fxDirty);assert.equal(a.fx.cms,'joomla');assert.equal(a.fxRows.length,1);
+  a.fxCms('wp');assert.equal(a.fxRows.length,3);
 });
 test('site history filter and copied details without secrets',()=>{
   const {a}=app();a.meta.version='2.56.0';
@@ -173,4 +175,8 @@ test('core files badge',()=>{
   const m=a.integBadge({cms:'wp',core_integrity:'modified',core_integrity_info:JSON.stringify({modified:['a'],extra:['b','c'],n_modified:1,n_extra:2})});
   assert.equal(m.cls,'err');assert.equal(m.text,'1 modificato · 2 in più');
   assert.equal(a.problemSev('core_files'),'err');
+});
+test('fleet extensions open on the CMS that exists',async()=>{
+  const {a}=app();a.payloads['/api/plugins/fleet']={rows:[{site_id:3,site:'Tre',cms:'joomla',type:'plugin',slug:'x',name:'X',current:'1',new:'',update:false,locked:false,failed:false,top:'1',behind:false}]};
+  a.route.page='extensions';await a._onRoute();assert.equal(a.fx.cms,'joomla');assert.equal(a.fxRows.length,1);
 });

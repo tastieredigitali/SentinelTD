@@ -2831,7 +2831,6 @@
   "Il plugin viene attivato anche se era già installato ma disattivato.": "Le plugin est activé même s'il était déjà installé mais désactivé.",
   "Core appena uscito: aspetta": "Cœur tout juste publié : attendre",
   "Quando esce una versione nuova di WordPress o Joomla, nei giri automatici Sentinel aspetta questo tempo da quando la vede su un sito prima di installarla. Con \"Aggiorna\" a mano si installa subito. 0 = subito.": "Quand une nouvelle version de WordPress ou de Joomla sort, lors des passages automatiques Sentinel attend ce délai à partir du moment où il la voit sur un site avant de l'installer. Avec « Aggiorna » à la main, elle s'installe tout de suite. 0 = tout de suite.",
-  "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).": "Plugins, thèmes et extensions de tous les sites, depuis le dernier contrôle : aucune requête aux sites. « Pas à la plus haute du parc » trouve les sites restés en arrière même quand le CMS ne propose pas de mise à jour (produits sous licence, canaux privés).",
   "il CMS propone una versione nuova": "le CMS propose une nouvelle version",
   "non all'ultima del parco": "pas à la plus haute du parc",
   "un altro sito ha una versione più alta": "un autre site a une version plus haute",
@@ -2872,5 +2871,6 @@
   "File del core modificati": "Fichiers du cœur modifiés",
   "file del core modificati": "fichiers du cœur modifiés",
   "file del core diversi da quelli ufficiali di WordPress": "fichiers du cœur différents des officiels de WordPress",
-  "file del core": "fichiers du cœur"
+  "file del core": "fichiers du cœur",
+  "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri siti dello stesso CMS anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).": "Plugins, thèmes et extensions de tous les sites, depuis le dernier contrôle : aucune requête aux sites. « Pas à la plus haute du parc » trouve les sites restés en arrière par rapport aux autres sites du même CMS même quand le CMS ne propose pas de mise à jour (produits sous licence, canaux privés)."
 }

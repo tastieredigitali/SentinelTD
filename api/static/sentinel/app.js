@@ -45,7 +45,7 @@ function sentinel() {
     rep: { cfg: null, template: '', defaultTemplate: '', periods: [], period: '', scopes: [], scope: '__all__', trend: null, trendMonths: 12, html: '', busy: false, msg: '', err: '', advanced: false, dirty: false, savedAt: '' },
     plug: { data: null, q: '', filter: 'watch', open: {}, busy: false, groupBy: 'plugin' },
     // Estensioni del parco: una riga per sito ed estensione, dall'ultimo controllo
-    fx: { rows: [], loaded: false, busy: false, q: '', type: '', cms: '', state: '', ver: '' },
+    fx: { rows: [], loaded: false, busy: false, q: '', type: '', cms: 'wp', state: '', ver: '' },
     siteHistType: '', integOpen: false,
     srvpg: { list: [], q: '', open: {}, editing: '', busy: false, cred: {} },
     srvCreds: {}, srvReveal: {},
@@ -327,7 +327,11 @@ function sentinel() {
         else if (this.cust.tab === 'settings') this.loadDnsCfg();
       }
       if (this.route.page === 'plugins') { await this.loadPluginCatalog(); }
-      if (this.route.page === 'extensions') { await this.loadFleetExt(); }
+      if (this.route.page === 'extensions') {
+        await this.loadFleetExt();
+        // sulla scheda del CMS che c'e': un parco solo Joomla non apre su una tabella vuota
+        if (this.fx.rows.length && !this.fxCmsCount(this.fx.cms)) this.fx.cms = this.fx.cms === 'wp' ? 'joomla' : 'wp';
+      }
       if (this.route.page === 'servers') { await this.loadPrefs(); await this.loadServersPage(); }
       if (this.route.page === 'eventlog') { await this.loadEventLog(); }
       if (this.route.page === 'domain-expiries') { await this.loadPrefs(); await this.loadDomainExpiries(); }
@@ -458,10 +462,13 @@ function sentinel() {
       // di base: per estensione, poi per sito
       return [...this.fxFiltered].sort((a, b) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' }) || a.site.localeCompare(b.site, 'it', { sensitivity: 'base' }));
     },
-    get fxTypes() { return [...new Set(this.fx.rows.map(r => r.type))].sort(); },
-    get fxDirty() { const f = this.fx; return !!(f.q || f.type || f.cms || f.state || f.ver || this.tsort.fx); },
-    fxReset() { Object.assign(this.fx, { q: '', type: '', cms: '', state: '', ver: '' }); const t = { ...this.tsort }; delete t.fx; this.tsort = t; },
-    fxCount(st) { return this.fx.rows.filter(r => st === 'update' ? (r.update && !r.locked) : st === 'behind' ? r.behind : st === 'failed' ? r.failed : 0).length; },
+    get fxTypes() { return [...new Set(this.fx.rows.filter(r => r.cms === this.fx.cms).map(r => r.type))].sort(); },
+    // divisa per CMS: WordPress e Joomla non si mescolano mai (neanche nel confronto)
+    fxCms(c) { if (this.fx.cms === c) return; this.fx.cms = c; this.fx.type = ''; },
+    fxCmsCount(c) { return this.fx.rows.filter(r => r.cms === c).length; },
+    get fxDirty() { const f = this.fx; return !!(f.q || f.type || f.state || f.ver || this.tsort.fx); },
+    fxReset() { Object.assign(this.fx, { q: '', type: '', state: '', ver: '' }); const t = { ...this.tsort }; delete t.fx; this.tsort = t; },
+    fxCount(st) { return this.fx.rows.filter(r => r.cms === this.fx.cms && (st === 'update' ? (r.update && !r.locked) : st === 'behind' ? r.behind : st === 'failed' ? r.failed : 0)).length; },
     // storico diviso per giorno, per la pagina Storico
     get historyByDay() {
       const out = []; let cur = null;

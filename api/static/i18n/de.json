@@ -2831,7 +2831,6 @@
   "Il plugin viene attivato anche se era già installato ma disattivato.": "Das Plugin wird aktiviert, auch wenn es schon installiert, aber deaktiviert war.",
   "Core appena uscito: aspetta": "Gerade erschienener Core: warten",
   "Quando esce una versione nuova di WordPress o Joomla, nei giri automatici Sentinel aspetta questo tempo da quando la vede su un sito prima di installarla. Con \"Aggiorna\" a mano si installa subito. 0 = subito.": "Wenn eine neue Version von WordPress oder Joomla erscheint, wartet Sentinel bei automatischen Durchläufen diese Zeit, nachdem es sie auf einer Website zum ersten Mal sieht, bevor es sie installiert. Mit „Aggiorna“ von Hand wird sofort installiert. 0 = sofort.",
-  "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).": "Plugins, Themes und Erweiterungen aller Websites aus der letzten Prüfung: keine Anfragen an die Websites. „Nicht auf der höchsten im Bestand“ findet Websites, die hinter den anderen zurückliegen, auch wenn das CMS kein Update anbietet (Lizenzprodukte, private Kanäle).",
   "il CMS propone una versione nuova": "das CMS bietet eine neue Version an",
   "non all'ultima del parco": "nicht auf der höchsten im Bestand",
   "un altro sito ha una versione più alta": "eine andere Website hat eine höhere Version",
@@ -2872,5 +2871,6 @@
   "File del core modificati": "Core-Dateien geändert",
   "file del core modificati": "Core-Dateien geändert",
   "file del core diversi da quelli ufficiali di WordPress": "Core-Dateien abweichend von den offiziellen WordPress-Dateien",
-  "file del core": "Core-Dateien"
+  "file del core": "Core-Dateien",
+  "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri siti dello stesso CMS anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).": "Plugins, Themes und Erweiterungen aller Websites aus der letzten Prüfung: keine Anfragen an die Websites. „Nicht auf der höchsten im Bestand“ findet Websites, die hinter den anderen Websites desselben CMS zurückliegen, auch wenn das CMS kein Update anbietet (Lizenzprodukte, private Kanäle)."
 }
