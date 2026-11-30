@@ -2119,6 +2119,8 @@ async def _update_site(ctx, site_id: int, manual: bool, outcome: dict):
                 pkg = packages.get((e.type, e.slug))
                 if e.id in queued_ids or not pkg or not _pkg_newer(pkg.version, e.current_version):
                     continue
+                if f"{e.type}:{e.slug}" in locked:
+                    continue   # bloccato alla versione installata: nemmeno dal pacchetto
                 if not manual and e.update_failed_at is not None and e.update_failed_version == pkg.version \
                         and (now - e.update_failed_at) < cooldown:
                     skipped.append(e.name)

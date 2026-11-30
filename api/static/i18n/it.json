@@ -2872,5 +2872,11 @@
   "file del core modificati": "file del core modificati",
   "file del core diversi da quelli ufficiali di WordPress": "file del core diversi da quelli ufficiali di WordPress",
   "file del core": "file del core",
-  "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri siti dello stesso CMS anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).": "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri siti dello stesso CMS anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati)."
+  "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri siti dello stesso CMS anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).": "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri siti dello stesso CMS anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).",
+  "Porta all'ultima del parco": "Porta all'ultima del parco",
+  "Per i plugin e i temi rimasti indietro senza un aggiornamento proposto (licenza scaduta, canale privato): Sentinel prende lo zip della versione più alta da un tuo sito, lo mette in Pacchetti e lo installa sugli altri. Quelli bloccati restano dove sono.": "Per i plugin e i temi rimasti indietro senza un aggiornamento proposto (licenza scaduta, canale privato): Sentinel prende lo zip della versione più alta da un tuo sito, lo mette in Pacchetti e lo installa sugli altri. Quelli bloccati restano dove sono.",
+  "prodotto": "prodotto",
+  "prodotti": "prodotti",
+  "Prendi gli zip e installa": "Prendi gli zip e installa",
+  "Gli aggiornamenti partono in sottofondo, sito per sito, con copia prima e controllo della home dopo, come un aggiornamento normale. L'esito arriva nello Storico.": "Gli aggiornamenti partono in sottofondo, sito per sito, con copia prima e controllo della home dopo, come un aggiornamento normale. L'esito arriva nello Storico."
 }

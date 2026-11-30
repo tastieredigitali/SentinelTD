@@ -46,6 +46,8 @@ function sentinel() {
     plug: { data: null, q: '', filter: 'watch', open: {}, busy: false, groupBy: 'plugin' },
     // Estensioni del parco: una riga per sito ed estensione, dall'ultimo controllo
     fx: { rows: [], loaded: false, busy: false, q: '', type: '', cms: 'wp', state: '', ver: '' },
+    // Porta all'ultima del parco: zip della versione piu' alta preso da un sito, installato sugli altri
+    fxAl: { open: false, items: [], running: false, done: false },
     siteHistType: '', integOpen: false,
     srvpg: { list: [], q: '', open: {}, editing: '', busy: false, cred: {} },
     srvCreds: {}, srvReveal: {},
@@ -468,6 +470,37 @@ function sentinel() {
     fxCmsCount(c) { return this.fx.rows.filter(r => r.cms === c).length; },
     get fxDirty() { const f = this.fx; return !!(f.q || f.type || f.state || f.ver || this.tsort.fx); },
     fxReset() { Object.assign(this.fx, { q: '', type: '', state: '', ver: '' }); const t = { ...this.tsort }; delete t.fx; this.tsort = t; },
+    // Plugin e temi WordPress rimasti indietro senza un aggiornamento proposto (licenza scaduta,
+    // canale privato): uno per prodotto, col sito da cui prendere lo zip. I bloccati no.
+    get fxAlignCandidates() {
+      const by = {};
+      for (const r of this.fx.rows) {
+        if (r.cms !== 'wp' || !r.behind || r.update || r.locked || !r.top_site_id || !['plugin', 'theme'].includes(r.type)) continue;
+        const k = r.type + '|' + r.slug;
+        (by[k] = by[k] || { key: k, type: r.type, slug: r.slug, name: r.name, top: r.top, top_site_id: r.top_site_id, top_site: r.top_site, sites: [], sel: true, state: '', msg: '' }).sites.push(r.site + ' (' + r.current + ')');
+      }
+      return Object.values(by).sort((a, b) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' }));
+    },
+    fxAlignOpen() { this.fxAl = { open: true, items: this.fxAlignCandidates, running: false, done: false }; },
+    async fxAlignRun() {
+      const todo = this.fxAl.items.filter(i => i.sel);
+      if (!todo.length) return;
+      this.fxAl.running = true;
+      try {
+        for (const i of todo) {
+          i.state = 'run'; i.msg = 'prendo lo zip da ' + i.top_site + '…';
+          try {
+            const r = await this.api('/api/packages/harvest', { method: 'POST', body: JSON.stringify({ site_id: i.top_site_id, kind: i.type, slug: i.slug }) });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) { i.state = 'err'; i.msg = d.detail || 'zip non ottenuto'; continue; }
+            const a = await this.api('/api/packages/' + d.id + '/apply', { method: 'POST' });
+            const q = await a.json().catch(() => ({}));
+            if (!a.ok) { i.state = 'err'; i.msg = 'zip ' + d.version + ' preso, installazione non avviata: ' + (q.detail || 'errore'); continue; }
+            i.state = 'ok'; i.msg = d.version + ' preso da ' + i.top_site + ' · avviato su ' + (q.queued || 0) + ' ' + this.pl(q.queued || 0, 'sito', 'siti');
+          } catch (e) { i.state = 'err'; i.msg = 'errore di rete: ' + (e && e.message || e); }
+        }
+      } finally { this.fxAl.running = false; this.fxAl.done = true; }
+    },
     fxCount(st) { return this.fx.rows.filter(r => r.cms === this.fx.cms && (st === 'update' ? (r.update && !r.locked) : st === 'behind' ? r.behind : st === 'failed' ? r.failed : 0)).length; },
     // storico diviso per giorno, per la pagina Storico
     get historyByDay() {

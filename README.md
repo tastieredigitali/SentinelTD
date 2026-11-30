@@ -111,7 +111,9 @@ The data shown is a demo fleet with made-up names.
   No server statistics: nothing is measured on the hostings
 - **Extensions of the whole fleet**: one row per site and extension, from the last check, sortable
   by extension, site or version, with filters (to update, not at the fleet's highest, up to date,
-  failed, locked, type, CMS, installed version) and a button that resets everything
+  failed, locked, type, CMS, installed version) and a button that resets everything; **Bring up
+  to the fleet's highest** takes the zip of the highest version from one of your WordPress sites
+  and installs it on the others (expired licenses, private channels), skipping locked items
 - **Core file integrity** (WordPress, connector 2.42+): once a day the connector compares the
   WordPress files with the official wordpress.org checksums for the site's version and language.
   Changed files and extra files inside wp-admin and wp-includes show in Overview, among the

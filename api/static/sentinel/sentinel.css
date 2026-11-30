@@ -251,6 +251,7 @@ table.tbl { width: 100%; min-width: 760px; border-collapse: collapse; }
 .msg-when { opacity: .7; font-size: 12px; white-space: nowrap; }
 .mono { font-family: var(--mono); }
 .mut { color: var(--mut); }
+.t-ok { color: var(--ok); } .t-warn { color: var(--warn); } .t-err { color: var(--err); }   /* testo colorato */
 .small { font-size: 12px; }
 .row { display: flex; align-items: center; gap: 10px; }
 .kv { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px 14px; font-size: 13px; }

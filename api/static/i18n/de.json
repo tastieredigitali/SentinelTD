@@ -2872,5 +2872,11 @@
   "file del core modificati": "Core-Dateien geändert",
   "file del core diversi da quelli ufficiali di WordPress": "Core-Dateien abweichend von den offiziellen WordPress-Dateien",
   "file del core": "Core-Dateien",
-  "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri siti dello stesso CMS anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).": "Plugins, Themes und Erweiterungen aller Websites aus der letzten Prüfung: keine Anfragen an die Websites. „Nicht auf der höchsten im Bestand“ findet Websites, die hinter den anderen Websites desselben CMS zurückliegen, auch wenn das CMS kein Update anbietet (Lizenzprodukte, private Kanäle)."
+  "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri siti dello stesso CMS anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).": "Plugins, Themes und Erweiterungen aller Websites aus der letzten Prüfung: keine Anfragen an die Websites. „Nicht auf der höchsten im Bestand“ findet Websites, die hinter den anderen Websites desselben CMS zurückliegen, auch wenn das CMS kein Update anbietet (Lizenzprodukte, private Kanäle).",
+  "Porta all'ultima del parco": "Auf die höchste im Bestand bringen",
+  "Per i plugin e i temi rimasti indietro senza un aggiornamento proposto (licenza scaduta, canale privato): Sentinel prende lo zip della versione più alta da un tuo sito, lo mette in Pacchetti e lo installa sugli altri. Quelli bloccati restano dove sono.": "Für Plugins und Themes, die ohne angebotenes Update zurückliegen (abgelaufene Lizenz, privater Kanal): Sentinel holt das ZIP der höchsten Version von einer deiner Websites, legt es unter Pakete ab und installiert es auf den anderen. Gesperrte bleiben, wo sie sind.",
+  "prodotto": "Produkt",
+  "prodotti": "Produkte",
+  "Prendi gli zip e installa": "ZIPs holen und installieren",
+  "Gli aggiornamenti partono in sottofondo, sito per sito, con copia prima e controllo della home dopo, come un aggiornamento normale. L'esito arriva nello Storico.": "Die Updates laufen im Hintergrund, Website für Website, mit Kopie vorher und Prüfung der Startseite danach, wie ein normales Update. Das Ergebnis erscheint im Verlauf."
 }

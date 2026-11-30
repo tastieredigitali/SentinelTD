@@ -58,10 +58,12 @@ async def fleet(s: AsyncSession = Depends(get_session)):
         select(Extension, Site).join(Site, Extension.site_id == Site.id).where(Site.enabled == True)  # noqa: E712
     )).all()
     top: dict[tuple, str] = {}
+    top_site: dict[tuple, Site] = {}
     for e, x in rows:
         k = _same(e, x)
         if e.current_version and (k not in top or _vkey(e.current_version) > _vkey(top[k])):
             top[k] = e.current_version
+            top_site[k] = x
     out, locks = [], {}
     for e, x in rows:
         if x.id not in locks:
@@ -73,6 +75,9 @@ async def fleet(s: AsyncSession = Depends(get_session)):
             "update": bool(e.update_available), "locked": f"{e.type}:{e.slug}" in locks[x.id],
             "failed": e.update_failed_at is not None,
             "top": top.get(_same(e, x), ""),
+            # sito da cui prendere lo zip della versione piu' alta (Estensioni -> porta all'ultima)
+            "top_site_id": top_site[_same(e, x)].id if _same(e, x) in top_site else None,
+            "top_site": top_site[_same(e, x)].name if _same(e, x) in top_site else "",
         })
     for r in out:
         r["behind"] = bool(r["current"] and r["top"] and _vkey(r["current"]) < _vkey(r["top"]))

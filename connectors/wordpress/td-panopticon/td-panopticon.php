@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Sentinel TD Agent
  * Description: Connettore di Sentinel TD: espone stato versioni/update via REST e consente aggiornamenti da remoto. Token e collegamento in Impostazioni → Sentinel TD.
- * Version: 2.42.1
+ * Version: 2.42.2
  * Author: Tastiere Digitali
  *
  * INSTALLAZIONE: carica lo zip da Plugin → Aggiungi nuovo → Carica plugin, poi attiva.
@@ -2213,6 +2213,36 @@ function tdpanop_elementor_pro_entry($file)
  * cache degli aggiornamenti lo rende sempre presente. Se il prodotto manca o cambia
  * struttura, la chiamata viene semplicemente saltata.
  */
+/** Stato della licenza GP Premium secondo GeneratePress, in parole; "" se valida o se non risponde. */
+function tdpanop_gp_license_live(string $key): string
+{
+    $tkey = 'tdpanop_gp_lic_' . md5($key . '|' . home_url());
+    $cached = get_transient($tkey);
+    if (is_string($cached)) {
+        return $cached;
+    }
+    $r = wp_remote_post('https://generatepress.com', ['timeout' => 8, 'body' => [
+        'edd_action' => 'check_license', 'license' => $key, 'item_name' => 'GP Premium', 'url' => home_url()]]);
+    $d = is_wp_error($r) ? null : json_decode((string) wp_remote_retrieve_body($r), true);
+    if (!is_array($d) || empty($d['license'])) {
+        return '';   // non ha risposto: non si dice niente invece di tirare a indovinare
+    }
+    $st = sanitize_key((string) $d['license']);
+    $words = ['expired' => 'licenza GP Premium scaduta', 'site_inactive' => 'licenza GP Premium non attiva per questo indirizzo',
+              'inactive' => 'licenza GP Premium mai attivata', 'invalid' => 'licenza GP Premium non valida',
+              'disabled' => 'licenza GP Premium disattivata dal produttore', 'key_mismatch' => 'licenza GP Premium non valida'];
+    $out = '';
+    if ($st !== 'valid') {
+        $out = $words[$st] ?? ('stato licenza GP Premium: ' . $st);
+        $exp = (string) ($d['expires'] ?? '');
+        if ($st === 'expired' && preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $exp, $m)) {
+            $out .= " il {$m[3]}/{$m[2]}/{$m[1]}";
+        }
+    }
+    set_transient($tkey, $out, HOUR_IN_SECONDS);
+    return $out;
+}
+
 /** L'upgrader ha scritto nei messaggi dello skin il suo testo $key (es. 'no_package')? */
 function tdpanop_skin_said($skin, $up, string $key): bool
 {
@@ -2262,8 +2292,17 @@ function tdpanop_wake_premium_updaters()
 function tdpanop_license_hint($slug)
 {
     if ($slug === 'gp-premium') {
-        if (trim((string) get_option('gen_premium_license_key', '')) === '') {
+        $key = trim((string) get_option('gen_premium_license_key', ''));
+        if ($key === '') {
             return 'nessuna licenza GP Premium inserita su questo sito';
+        }
+        // Lo stato salvato sul sito e' quello del giorno dell'attivazione: resta "valid" anche
+        // anni dopo la scadenza (30/11/2026: "valid" sul sito, scaduta il 23/12/2022 per
+        // GeneratePress). Lo si chiede al loro server: una richiesta, solo qui (aggiornamento
+        // fallito), ricordata un'ora. Nessuna opzione del sito viene cambiata.
+        $live = tdpanop_gp_license_live($key);
+        if ($live !== '') {
+            return $live;
         }
         $st = (string) get_option('gen_premium_license_key_status', '');
         if ($st !== '' && $st !== 'valid') {

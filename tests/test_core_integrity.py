@@ -148,3 +148,45 @@ class FleetExtensionsTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PackageLockTests(unittest.IsolatedAsyncioTestCase):
+    """Un pacchetto caricato in Sentinel aggiorna i siti piu' vecchi anche senza aggiornamento
+    proposto, ma mai un elemento bloccato alla versione installata."""
+    async def asyncSetUp(self):
+        await fixtures.SchedulerTests.asyncSetUp(self)
+
+    async def asyncTearDown(self):
+        await fixtures.SchedulerTests.asyncTearDown(self)
+
+    async def run_round(self, locked):
+        from unittest.mock import AsyncMock
+        from app import worker
+        from app.models import Package
+        sid = await fixtures.SchedulerTests.add_site(self, status="ok", auto_update=True, cms="wp")
+        async with self.sessions() as s:
+            if locked:
+                (await s.get(Site, sid)).locked_items = json.dumps(["plugin:gp-premium"])
+            s.add(Package(kind="plugin", slug="gp-premium", name="GP Premium", version="2.1.2", filename="x.zip", size=1))
+            await s.commit()
+        status = {"cms": "wp", "core": {"current": "7.1.5", "latest": "7.1.5", "update": False},
+                  "extensions": [{"type": "plugin", "name": "GP Premium", "slug": "gp-premium",
+                                  "current": "1.12.3", "new": "", "update": False}]}
+
+        async def fetch(s, force=False, **kw):
+            return status
+        upd = AsyncMock(return_value={"ok": True, "error": "", "new": "2.1.2", "noop": False})
+        with patch.object(connectors, "fetch_status", fetch), patch.object(worker, "_update_one", upd), \
+             patch.object(worker, "_visual_shot", AsyncMock(return_value=None)), \
+             patch.object(worker, "notify_dispatch", AsyncMock()), patch.object(worker.asyncio, "sleep", AsyncMock()):
+            await worker._update_site({"redis": self.redis}, sid, True, {})
+        return upd
+
+    async def test_package_updates_an_older_site_without_announced_update(self):
+        upd = await self.run_round(locked=False)
+        self.assertEqual(upd.await_count, 1)
+        self.assertEqual(upd.await_args.args[2], "gp-premium")
+
+    async def test_package_never_touches_a_locked_item(self):
+        upd = await self.run_round(locked=True)
+        self.assertEqual(upd.await_count, 0)

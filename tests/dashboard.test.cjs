@@ -180,3 +180,17 @@ test('fleet extensions open on the CMS that exists',async()=>{
   const {a}=app();a.payloads['/api/plugins/fleet']={rows:[{site_id:3,site:'Tre',cms:'joomla',type:'plugin',slug:'x',name:'X',current:'1',new:'',update:false,locked:false,failed:false,top:'1',behind:false}]};
   a.route.page='extensions';await a._onRoute();assert.equal(a.fx.cms,'joomla');assert.equal(a.fxRows.length,1);
 });
+test('bring up to the fleet highest: candidates and run',async()=>{
+  const {a}=app();
+  const row=(o)=>Object.assign({cms:'wp',type:'plugin',new:'',update:false,locked:false,failed:false,behind:true,top_site_id:9,top_site:'Visit'},o);
+  a.fx.rows=[row({site_id:1,site:'Clinica',slug:'gp-premium',name:'GP Premium',current:'1.12.3',top:'2.1.2'}),
+             row({site_id:2,site:'Fausti',slug:'gp-premium',name:'GP Premium',current:'2.0.3',top:'2.1.2'}),
+             row({site_id:3,site:'Altro',slug:'gp-premium',name:'GP Premium',current:'2.0.0',top:'2.1.2',locked:true}),
+             row({site_id:1,site:'Clinica',slug:'wordpress-seo',name:'Yoast SEO',current:'28.6',top:'28.7',update:true,new:'28.7'}),
+             row({site_id:4,site:'J',cms:'joomla',slug:'x',name:'X',current:'1',top:'2'})];
+  const c=a.fxAlignCandidates;assert.equal(c.length,1);assert.equal(c[0].slug,'gp-premium');assert.equal(c[0].sites.length,2);
+  a.payloads['/api/packages/harvest']={id:5,version:'2.1.2'};a.payloads['/api/packages/5/apply']={queued:2};
+  a.fxAlignOpen();await a.fxAlignRun();
+  assert(a.calls.includes('/api/packages/harvest'));assert(a.calls.includes('/api/packages/5/apply'));
+  assert.equal(a.fxAl.items[0].state,'ok');assert.match(a.fxAl.items[0].msg,/2\.1\.2 preso da Visit · avviato su 2 siti/);
+});

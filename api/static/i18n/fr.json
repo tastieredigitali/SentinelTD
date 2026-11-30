@@ -2872,5 +2872,11 @@
   "file del core modificati": "fichiers du cœur modifiés",
   "file del core diversi da quelli ufficiali di WordPress": "fichiers du cœur différents des officiels de WordPress",
   "file del core": "fichiers du cœur",
-  "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri siti dello stesso CMS anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).": "Plugins, thèmes et extensions de tous les sites, depuis le dernier contrôle : aucune requête aux sites. « Pas à la plus haute du parc » trouve les sites restés en arrière par rapport aux autres sites du même CMS même quand le CMS ne propose pas de mise à jour (produits sous licence, canaux privés)."
+  "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri siti dello stesso CMS anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).": "Plugins, thèmes et extensions de tous les sites, depuis le dernier contrôle : aucune requête aux sites. « Pas à la plus haute du parc » trouve les sites restés en arrière par rapport aux autres sites du même CMS même quand le CMS ne propose pas de mise à jour (produits sous licence, canaux privés).",
+  "Porta all'ultima del parco": "Mettre à la plus haute du parc",
+  "Per i plugin e i temi rimasti indietro senza un aggiornamento proposto (licenza scaduta, canale privato): Sentinel prende lo zip della versione più alta da un tuo sito, lo mette in Pacchetti e lo installa sugli altri. Quelli bloccati restano dove sono.": "Pour les plugins et thèmes restés en arrière sans mise à jour proposée (licence expirée, canal privé) : Sentinel prend le zip de la version la plus haute sur l'un de vos sites, le met dans Paquets et l'installe sur les autres. Les éléments bloqués restent où ils sont.",
+  "prodotto": "produit",
+  "prodotti": "produits",
+  "Prendi gli zip e installa": "Prendre les zips et installer",
+  "Gli aggiornamenti partono in sottofondo, sito per sito, con copia prima e controllo della home dopo, come un aggiornamento normale. L'esito arriva nello Storico.": "Les mises à jour tournent en arrière-plan, site par site, avec une copie avant et un contrôle de la page d'accueil après, comme une mise à jour normale. Le résultat arrive dans l'Historique."
 }

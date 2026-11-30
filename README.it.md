@@ -121,7 +121,9 @@ I dati mostrati sono un parco di prova con nomi inventati (interfaccia in ingles
 - **Estensioni di tutto il parco**: una riga per sito ed estensione, dall'ultimo controllo, con
   ordinamento per estensione, sito o versione, filtri (da aggiornare, non all'ultima del parco,
   aggiornate, fallite, bloccate, tipo, CMS, versione installata) e un pulsante che azzera tutto.
-  "Non all'ultima del parco" trova i siti rimasti indietro anche quando il CMS non propone niente
+  "Non all'ultima del parco" trova i siti rimasti indietro anche quando il CMS non propone niente;
+  **Porta all'ultima del parco** prende lo zip della versione più alta da un tuo sito WordPress e lo
+  installa sugli altri (licenze scadute, canali privati), saltando gli elementi bloccati
 - **File del core integri** (WordPress, connettore 2.42+): una volta al giorno il connettore
   confronta i file di WordPress con le impronte ufficiali di wordpress.org per versione e lingua
   del sito. File cambiati o file in più dentro wp-admin e wp-includes finiscono in Panoramica,

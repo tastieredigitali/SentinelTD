@@ -2872,5 +2872,11 @@
   "file del core modificati": "core files modified",
   "file del core diversi da quelli ufficiali di WordPress": "core files different from the official WordPress ones",
   "file del core": "core files",
-  "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri siti dello stesso CMS anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).": "Plugins, themes and extensions of every site, from the last check: no requests to the sites. \"Not at the fleet's highest\" finds the sites left behind the other sites of the same CMS even when the CMS offers no update (licensed products, private channels)."
+  "Plugin, temi ed estensioni di tutti i siti, dall'ultimo controllo: nessuna richiesta ai siti. \"Non all'ultima del parco\" trova i siti rimasti indietro rispetto agli altri siti dello stesso CMS anche quando il CMS non propone l'aggiornamento (prodotti a licenza, canali privati).": "Plugins, themes and extensions of every site, from the last check: no requests to the sites. \"Not at the fleet's highest\" finds the sites left behind the other sites of the same CMS even when the CMS offers no update (licensed products, private channels).",
+  "Porta all'ultima del parco": "Bring up to the fleet's highest",
+  "Per i plugin e i temi rimasti indietro senza un aggiornamento proposto (licenza scaduta, canale privato): Sentinel prende lo zip della versione più alta da un tuo sito, lo mette in Pacchetti e lo installa sugli altri. Quelli bloccati restano dove sono.": "For plugins and themes left behind with no update offered (expired license, private channel): Sentinel takes the zip of the highest version from one of your sites, puts it in Packages and installs it on the others. Locked ones stay where they are.",
+  "prodotto": "product",
+  "prodotti": "products",
+  "Prendi gli zip e installa": "Take the zips and install",
+  "Gli aggiornamenti partono in sottofondo, sito per sito, con copia prima e controllo della home dopo, come un aggiornamento normale. L'esito arriva nello Storico.": "Updates run in the background, site by site, with a copy before and a homepage check after, like a normal update. The result shows in History."
 }

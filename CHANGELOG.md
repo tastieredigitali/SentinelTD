@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.57.0 — Porta all'ultima del parco; licenza GP Premium vera (connettore WordPress 2.42.2)
+
+### Added
+- **Estensioni → Porta all'ultima del parco** (scheda WordPress). Elenca i plugin e i temi rimasti
+  indietro senza un aggiornamento proposto (licenza scaduta, canale privato), uno per prodotto, con
+  la versione più alta del parco, il sito da cui prenderla e i siti da portare su. Scegli quali e
+  premi "Prendi gli zip e installa": per ognuno Sentinel prende lo zip dal sito (come *Pacchetti →
+  Prendi da un sito*), lo salva in Pacchetti e avvia l'aggiornamento sui siti più vecchi, con copia
+  prima e controllo della home dopo. Gli elementi bloccati non sono proposti e non vengono toccati.
+
+### Fixed
+- **Un pacchetto caricato in Sentinel aggiornava anche un elemento bloccato** alla versione
+  installata, quando il sito non proponeva l'aggiornamento. Ora il blocco vale anche per i pacchetti.
+- **Connettore WordPress 2.42.2: lo stato della licenza GP Premium si chiede a GeneratePress.**
+  Sul sito resta "valid" dal giorno dell'attivazione anche anni dopo la scadenza (30/11/2026: due
+  siti "valid", scaduta il 23/12/2022). Quando l'aggiornamento non riceve il file, il connettore fa
+  una richiesta a GeneratePress (ricordata un'ora, nessuna impostazione del sito cambiata) e il
+  messaggio dice "licenza GP Premium scaduta il 23/12/2022", "non attiva per questo indirizzo"…
+- Testo colorato (versione disponibile, più alta nel parco, errori) che non aveva colore.
+
 ## 2.56.3 — Estensioni divise per CMS
 
 ### Changed
