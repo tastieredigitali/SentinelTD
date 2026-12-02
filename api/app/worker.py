@@ -1485,13 +1485,21 @@ def _core_key(site_id: int) -> str:
 
 
 def _core_not_published(site: Site, etype: str, res: dict) -> bool:
-    """Core WordPress: wordpress.org ha proposto un pacchetto che sul server di download non c'e'
+    """Pacchetto annunciato ma non ancora scaricabile: in giallo e si riprova (WordPress: core;
+    Joomla: qualsiasi pacchetto, vedi sotto).
+    Core WordPress: wordpress.org ha proposto un pacchetto che sul server di download non c'e'
     ancora ("Not Found"). Succede nei minuti in cui pubblica i pacchetti nelle varie lingue: il
     18/11/2026 la 7.1.5 in italiano e' comparsa alle 19:05 e fino alle 19:09 alcuni siti hanno
     ricevuto "Not Found". Non e' un guasto del sito: in giallo, si riprova dopo 30 minuti."""
     err = str(res.get("error") or "")
-    return (site.cms == "wp" and etype == "core" and not res.get("ok") and not res.get("busy")
-            and "[download_failed]" in err and "not found" in err.lower())
+    if res.get("ok") or res.get("busy") or res.get("manual"):
+        return False
+    if site.cms == "wp":
+        return etype == "core" and "[download_failed]" in err and "not found" in err.lower()
+    # Joomla: download del pacchetto fallito per un errore del server che lo distribuisce (500,
+    # 502, 503, 404...). 02/12/2026: il pacchetto italiano 6.2.2.1 alle 01:21 dava 500 su un sito,
+    # alle 01:22 si e' installato su un altro e alle 02:22 su altri 20. Stesso giallo del core WP.
+    return site.cms == "joomla" and "PACKAGE_DOWNLOAD_FAILED" in err.upper()
 
 
 def _is_failure(r: dict) -> bool:
@@ -2340,7 +2348,7 @@ async def _update_site(ctx, site_id: int, manual: bool, outcome: dict):
                     core_wait = True
             if (site.cms == "wp" and etype == "language" and not res["ok"]) or core_wait:
                 err = res.get("error") or ""
-                what = "Core" if core_wait else "Traduzioni"
+                what = ("Core" if etype == "core" else "Download") if core_wait else "Traduzioni"
                 log.info("%s DA RIPROVARE '%s' (id=%s): %s", what.upper(), site.name, site.id, err[:300])
                 try:
                     # la prima volta che vanno in giallo: un nuovo tentativo fra 30 minuti, senza

@@ -82,3 +82,52 @@ class CoreNotPublishedTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+JM_FAILED = {"ok": False, "new": "", "error": "Errore di connessione al server: 500 — COM_INSTALLER_PACKAGE_DOWNLOAD_FAILED"}
+JM_STATUS = {"cms": "joomla", "core": {"current": "6.2.1", "latest": "6.2.1", "update": False},
+             "extensions": [{"type": "package", "name": "Italian (it-IT) Language Pack", "slug": "pkg_it-IT",
+                             "current": "6.2.1.1", "new": "6.2.2.1", "update": True}]}
+
+
+class JoomlaDownloadFailedTests(unittest.IsolatedAsyncioTestCase):
+    """02/12/2026, Ristorante La Cascata Vendolo: il pacchetto italiano 6.2.2.1 alle 01:21 dava 500,
+    un minuto dopo si installava su un altro sito. Giallo, nuovo tentativo dopo 30 minuti."""
+    async def asyncSetUp(self):
+        await fixtures.SchedulerTests.asyncSetUp(self)
+
+    async def asyncTearDown(self):
+        await fixtures.SchedulerTests.asyncTearDown(self)
+
+    async def run_site(self, result, first_ago=None):
+        sid = await fixtures.SchedulerTests.add_site(self, status="ok", auto_update=True, cms="joomla")
+        if first_ago is not None:
+            await self.redis.set(worker._core_key(sid), str(time.time() - first_ago))
+
+        async def fetch(site, force=False, **kw):
+            return JM_STATUS
+
+        notify = AsyncMock(return_value={"email": True, "telegram": True})
+        with patch.object(connectors, "fetch_status", fetch), \
+             patch.object(worker, "_update_one", AsyncMock(return_value=dict(result))), \
+             patch.object(worker, "_visual_shot", AsyncMock(return_value=None)), \
+             patch.object(worker, "notify_dispatch", notify), patch.object(worker.asyncio, "sleep", AsyncMock()):
+            await worker._update_site({"redis": self.redis}, sid, False, {})
+        async with self.sessions() as s:
+            hist = (await s.execute(select(UpdateHistory))).scalars().all()
+        return sid, hist, [c.args[0] for c in notify.await_args_list]
+
+    async def test_download_failed_is_yellow_and_retried_in_30_minutes(self):
+        sid, hist, events = await self.run_site(JM_FAILED)
+        self.assertEqual([(h.ok, h.retry) for h in hist], [(False, True)])
+        self.assertNotIn("update_failed", events)
+        jobs = await self.redis.queued_jobs()
+        self.assertEqual([(j.function, j.args) for j in jobs], [("update_site", (sid,))])
+
+    async def test_red_after_three_hours(self):
+        _sid, hist, events = await self.run_site(JM_FAILED, first_ago=4 * 3600)
+        self.assertEqual([(h.ok, h.retry) for h in hist], [(False, False)])
+
+    async def test_other_joomla_errors_stay_red(self):
+        _sid, hist, _e = await self.run_site({"ok": False, "new": "", "error": "Errore SQL"})
+        self.assertEqual([(h.ok, h.retry) for h in hist], [(False, False)])
