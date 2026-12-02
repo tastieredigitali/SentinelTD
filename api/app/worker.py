@@ -1497,8 +1497,9 @@ def _core_not_published(site: Site, etype: str, res: dict) -> bool:
     if site.cms == "wp":
         return etype == "core" and "[download_failed]" in err and "not found" in err.lower()
     # Joomla: download del pacchetto fallito per un errore del server che lo distribuisce (500,
-    # 502, 503, 404...). 02/12/2026: il pacchetto italiano 6.2.2.1 alle 01:21 dava 500 su un sito,
-    # alle 01:22 si e' installato su un altro e alle 02:22 su altri 20. Stesso giallo del core WP.
+    # 502, 503, 404...). 02/12/2026: il pacchetto italiano 6.2.2.1, sul server dalle 00:31, alle
+    # 01:21 dava 500 su un sito (errore momentaneo di downloads.joomla.org), alle 01:22 si e'
+    # installato su un altro e alle 02:22 su altri 20. Stesso giallo del core WP.
     return site.cms == "joomla" and "PACKAGE_DOWNLOAD_FAILED" in err.upper()
 
 

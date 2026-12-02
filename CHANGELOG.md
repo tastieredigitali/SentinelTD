@@ -3,11 +3,11 @@
 ## 2.58.2 — Joomla: download fallito in giallo, nuovo tentativo dopo 30 minuti
 
 ### Fixed
-- **Joomla: un pacchetto che il server di distribuzione non consegna ancora non è più "fallito".**
-  Il 02/12/2026 il pacchetto italiano 6.2.2.1 alle 01:21 dava "500 —
-  COM_INSTALLER_PACKAGE_DOWNLOAD_FAILED" su Ristorante La Cascata Vendolo; un minuto dopo si
-  installava su Qacademy e alle 02:22 su altri 20 siti, ma La Cascata restava ferma fino alla pausa
-  dei falliti. Ora, come per il core WordPress non ancora pubblicato, va in giallo ("da riprovare"),
+- **Joomla: un download che il server di distribuzione rifiuta per un momento non è più "fallito".**
+  Il 02/12/2026 il pacchetto italiano 6.2.2.1 (pubblicato su downloads.joomla.org alle 00:31 ora
+  italiana) alle 01:21 dava "500 — COM_INSTALLER_PACKAGE_DOWNLOAD_FAILED" su Ristorante La Cascata
+  Vendolo; un minuto dopo si installava su Qacademy e alle 02:22 su altri 20 siti, ma La Cascata
+  restava ferma per le 24 ore dei falliti. Ora, come per il core WordPress non ancora pubblicato, va in giallo ("da riprovare"),
   senza avviso di fallimento, e si riprova dopo 30 minuti; se dopo 3 ore non passa ancora, torna
   rosso. Gli altri errori di Joomla restano rossi.
 
