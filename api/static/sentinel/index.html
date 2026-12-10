@@ -2608,12 +2608,13 @@
     <div class="head">
       <div>
         <h2>Operazioni in blocco</h2>
-        <div class="small mut" x-text="inst.mode==='install' ? 'Carica un pacchetto su più siti insieme' : 'Togli un\'estensione da più siti insieme'"></div>
+        <div class="small mut" x-text="inst.mode==='install' ? 'Carica un pacchetto su più siti insieme' : (inst.mode==='remove' ? 'Togli un\'estensione da più siti insieme' : 'Metti un\'estensione al posto di un\'altra, sui siti che la hanno')"></div>
       </div>
       <div class="sp"></div>
       <div class="seg bk-mode">
         <button :class="inst.mode==='install'?'on':''" @click="instSetMode('install')">Installa</button>
         <button :class="inst.mode==='remove'?'on':''" @click="instSetMode('remove')">Rimuovi</button>
+        <button :class="inst.mode==='replace'?'on':''" @click="instSetMode('replace')">Sostituisci</button>
       </div>
       <button class="btn icon ghost" @click="drawer=null" title="Chiudi">✕</button>
     </div>
@@ -2632,10 +2633,42 @@
         </div>
       </section>
 
-      <!-- 2 · COSA INSTALLARE -->
-      <template x-if="inst.mode==='install'">
+      <!-- 2 · COSA RIMUOVERE / COSA SOSTITUIRE -->
+      <template x-if="inst.mode!=='install'">
         <section class="bk-step">
-          <div class="bk-h"><span class="bk-n">2</span><span>Cosa installare</span></div>
+          <div class="bk-h"><span class="bk-n">2</span><span x-text="inst.mode==='replace'?'Cosa sostituire':'Cosa rimuovere'"></span>
+            <span class="sp"></span><span class="badge acc" x-show="inst.mode==='remove'&&inst.rmItems.length" x-text="inst.rmItems.length+' '+pl(inst.rmItems.length,'scelta','scelte')"></span></div>
+          <div class="search"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <input class="input" x-model="inst.q" @input.debounce.350ms="instSearch(true)" @keydown.enter.prevent="instSearch()" placeholder="Cerca per nome o slug">
+          </div>
+          <div class="empty" x-show="inst.searched&&!inst.results.length" style="padding:18px">Nessun risultato</div>
+          <div class="bk-results" x-show="inst.results.length">
+            <template x-for="r in inst.results" :key="r.type+'|'+r.slug">
+              <div class="bk-ext" :class="{ sel: instSelected(r), prot: r.protected }">
+                <label class="bk-ext-main">
+                  <input type="checkbox" :disabled="!!(r.protected)" :checked="instSelected(r)" @change="instToggle(r)">
+                  <div class="bk-ext-info">
+                    <div class="bk-ext-title"><b x-text="r.name" translate="no"></b><span class="badge" x-text="r.type"></span><span class="badge" x-show="r.protected">protetto</span></div>
+                    <div class="mono small mut" x-text="r.slug"></div>
+                    <div class="small" x-show="(r.versions||[]).length"><span class="mut">versione:</span> <span x-text="(r.versions||[]).map(v=>'v'+v).join(' · ')"></span> <span class="badge warn" x-show="(r.versions||[]).length>1">miste</span></div>
+                  </div>
+                  <button type="button" class="btn sm" @click.prevent.stop="instToggleOpen(r)"><span x-text="'su '+r.count+' '+pl(r.count,'sito','siti')"></span> <span x-text="instIsOpen(r)?'▴':'▾'"></span></button>
+                </label>
+                <div class="bk-ext-sites" x-show="instIsOpen(r)">
+                  <template x-for="d in (r.site_details||[])" :key="d.id">
+                    <div class="row small"><span style="flex:1" x-text="d.name" translate="no"></span><span class="mono" x-text="d.version?'v'+d.version:'—'"></span><span class="badge warn" x-show="d.update_available" x-text="'→ '+(d.new_version||'update')"></span></div>
+                  </template>
+                </div>
+              </div>
+            </template>
+          </div>
+        </section>
+      </template>
+
+      <!-- COSA INSTALLARE (in sostituzione: con cosa) -->
+      <template x-if="inst.mode!=='remove'">
+        <section class="bk-step">
+          <div class="bk-h"><span class="bk-n" x-text="inst.mode==='replace'?3:2"></span><span x-text="inst.mode==='replace'?'Con cosa sostituirlo':'Cosa installare'"></span></div>
           <label class="bk-drop" :class="{ over: inst.drag, has: inst.file }"
                  @dragover.prevent="inst.drag=true" @dragleave.prevent="inst.drag=false" @drop.prevent="instDrop($event)">
             <input type="file" accept=".zip" style="display:none" @change="inst.file=$event.target.files[0]">
@@ -2664,48 +2697,23 @@
           <div class="hint" x-show="inst.cms==='joomla' && inst.activate">Attiva tutto quello che viene installato, anche se era già installato ma disattivato, comprese le estensioni dentro un pacchetto (connettore Joomla 1.43.2 o più recente). Un template viene solo abilitato: lo stile del sito non cambia.</div>
           <div class="hint" x-show="inst.cms==='wp' && inst.kind==='plugin' && inst.activate">Il plugin viene attivato anche se era già installato ma disattivato.</div>
           <div class="hint" x-show="inst.cms==='wp' && inst.kind==='theme' && inst.activate">Attenzione: il tema diventa quello attivo su tutti i siti selezionati.</div>
-        </section>
-      </template>
-
-      <!-- 2 · COSA RIMUOVERE -->
-      <template x-if="inst.mode==='remove'">
-        <section class="bk-step">
-          <div class="bk-h"><span class="bk-n">2</span><span>Cosa rimuovere</span>
-            <span class="sp"></span><span class="badge acc" x-show="inst.rmItems.length" x-text="inst.rmItems.length+' '+pl(inst.rmItems.length,'scelta','scelte')"></span></div>
-          <div class="search"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-            <input class="input" x-model="inst.q" @input.debounce.350ms="instSearch(true)" @keydown.enter.prevent="instSearch()" placeholder="Cerca per nome o slug">
-          </div>
-          <div class="empty" x-show="inst.searched&&!inst.results.length" style="padding:18px">Nessun risultato</div>
-          <div class="bk-results" x-show="inst.results.length">
-            <template x-for="r in inst.results" :key="r.type+'|'+r.slug">
-              <div class="bk-ext" :class="{ sel: instSelected(r), prot: r.protected }">
-                <label class="bk-ext-main">
-                  <input type="checkbox" :disabled="!!(r.protected)" :checked="instSelected(r)" @change="instToggle(r)">
-                  <div class="bk-ext-info">
-                    <div class="bk-ext-title"><b x-text="r.name" translate="no"></b><span class="badge" x-text="r.type"></span><span class="badge" x-show="r.protected">protetto</span></div>
-                    <div class="mono small mut" x-text="r.slug"></div>
-                    <div class="small" x-show="(r.versions||[]).length"><span class="mut">versione:</span> <span x-text="(r.versions||[]).map(v=>'v'+v).join(' · ')"></span> <span class="badge warn" x-show="(r.versions||[]).length>1">miste</span></div>
-                  </div>
-                  <button type="button" class="btn sm" @click.prevent.stop="instToggleOpen(r)"><span x-text="'su '+r.count+' '+pl(r.count,'sito','siti')"></span> <span x-text="instIsOpen(r)?'▴':'▾'"></span></button>
-                </label>
-                <div class="bk-ext-sites" x-show="instIsOpen(r)">
-                  <template x-for="d in (r.site_details||[])" :key="d.id">
-                    <div class="row small"><span style="flex:1" x-text="d.name" translate="no"></span><span class="mono" x-text="d.version?'v'+d.version:'—'"></span><span class="badge warn" x-show="d.update_available" x-text="'→ '+(d.new_version||'update')"></span></div>
-                  </template>
-                </div>
-              </div>
-            </template>
-          </div>
+          <template x-if="inst.mode==='replace'">
+            <div>
+              <label class="check" style="margin-top:10px"><input type="checkbox" x-model="inst.delOld"> Cancella il vecchio dopo l'installazione</label>
+              <div class="hint" x-show="!inst.delOld">Dove il nuovo si installa, il vecchio viene solo disattivato: file e dati restano, e lo togli poi con Rimuovi. Dove l'installazione fallisce, il vecchio non viene toccato.</div>
+              <div class="hint" x-show="inst.delOld">Attenzione: cancellando il vecchio si perdono i suoi dati e le sue impostazioni. Usalo solo se il nuovo non deve importare niente.</div>
+            </div>
+          </template>
         </section>
       </template>
 
       <!-- 3 · SU QUALI SITI -->
       <section class="bk-step">
-        <div class="bk-h"><span class="bk-n">3</span><span>Su quali siti</span>
+        <div class="bk-h"><span class="bk-n" x-text="inst.mode==='replace'?4:3"></span><span>Su quali siti</span>
           <span class="sp"></span>
           <span class="badge" :class="inst.sel.length?'acc':''" x-show="inst.mode==='install'||inst.rmItems.length" x-text="inst.sel.length+' / '+instSites().length+' selezionati'"></span>
         </div>
-        <template x-if="inst.mode==='remove'&&!inst.rmItems.length">
+        <template x-if="inst.mode!=='install'&&!inst.rmItems.length">
           <div class="empty bk-hint">Scegli prima un'estensione: qui compariranno solo i siti che la hanno.</div>
         </template>
         <template x-if="inst.mode==='install'||inst.rmItems.length">
@@ -2730,7 +2738,7 @@
                     <span class="ini" x-show="!s.shot_path" x-text="initials(s.name)"></span><i class="thumb-flag" x-show="s.shot_blocked_at" title="Anteprima bloccata dall'antibot del sito">🛡</i>
                   </span>
                   <span class="bk-site-txt"><span class="name" x-text="s.name" translate="no"></span><span class="url" x-text="s.url.replace(/^https?:\/\//,'')" translate="no"></span></span>
-                  <span class="mono small mut" x-show="inst.mode==='remove'" x-text="instSiteVersion(s)"></span>
+                  <span class="mono small mut" x-show="inst.mode!=='install'" x-text="instSiteVersion(s)"></span>
                   <span class="dot" :class="statusTone(s)" :title="statusTitle(s)"></span>
                 </label>
               </template>
@@ -2769,9 +2777,9 @@
       <div class="bk-summary" :class="instCanRun?'ready':''" x-text="instSummary"></div>
       <button class="btn" @click="drawer=null">Chiudi</button>
       <button class="btn" :class="inst.mode==='remove'?'danger-solid':'primary'" :disabled="!!(!instCanRun)"
-              @click="inst.mode==='install'?runInstall():runRemove()">
+              @click="inst.mode==='install'?runInstall():(inst.mode==='replace'?runReplace():runRemove())">
         <span class="spinner" x-show="inst.busy"></span>
-        <span x-text="inst.mode==='install'?'Installa':'Rimuovi'"></span>
+        <span x-text="inst.mode==='install'?'Installa':(inst.mode==='replace'?'Sostituisci':'Rimuovi')"></span>
       </button>
     </div>
   </div></div>

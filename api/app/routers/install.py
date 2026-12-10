@@ -152,13 +152,14 @@ async def mass_install(
 
 async def start_install_job(targets: list, content: bytes, fname: str, cms: str, kind: str, activate: bool,
                             label: str = "", per_site: dict | None = None, connector: str = "",
-                            target: str = "") -> dict:
+                            target: str = "", replace: dict | None = None) -> dict:
     """Avvia un'installazione in blocco in sottofondo: lo zip su disco, un lavoro del worker per
     sito (rispetta i posti sui server), avanzamento leggibile da /api/install/jobs/{id}.
     Usata dall'installazione in blocco e dalla distribuzione del connettore.
     per_site: {id sito: zip o [zip, ...]} per i siti che ricevono pacchetti propri (connettore WP:
     uno per ogni copia, nella sua cartella), installati uno dopo l'altro.
-    connector: "wp"/"joomla" se e' la distribuzione del connettore; target: la versione consegnata."""
+    connector: "wp"/"joomla" se e' la distribuzione del connettore; target: la versione consegnata.
+    replace: {"type", "slug", "delete"} dell'estensione da spegnere (o cancellare) dove lo zip si installa."""
     import json
     import os
     import uuid
@@ -190,7 +191,7 @@ async def start_install_job(targets: list, content: bytes, fname: str, cms: str,
             out.append(variants[key])
         paths[str(sid)] = out
     meta = {"job": job, "filename": fname, "cms": cms, "kind": kind, "activate": bool(activate), "path": path,
-            "paths": paths, "connector": connector, "target": target,
+            "paths": paths, "connector": connector, "target": target, "replace": replace,
             "total": len(targets), "site_ids": [t.id for t in targets], "created": int(time.time()), "label": label}
     pool = await create_pool(RedisSettings.from_dsn(settings.REDIS_URL))
     try:
@@ -203,6 +204,64 @@ async def start_install_job(targets: list, content: bytes, fname: str, cms: str,
     finally:
         await pool.aclose()
     return {"job": job, "filename": fname, "cms": cms, "kind": kind, "activate": activate, "total": len(targets)}
+
+
+@router.post("/replace")
+async def mass_replace(
+    package: UploadFile = File(...),      # lo zip del nuovo
+    cms: str = Form(...),
+    kind: str = Form("plugin"),
+    activate: bool = Form(True),
+    site_ids: str = Form(...),
+    old_type: str = Form(...),            # il vecchio, come lo da' /search
+    old_slug: str = Form(...),
+    delete_old: bool = Form(False),       # False: il vecchio si disattiva e resta coi suoi dati
+    s: AsyncSession = Depends(get_session),
+):
+    """Sostituzione in blocco: installa lo zip sui siti scelti CHE HANNO il vecchio e, solo dove
+    l'installazione riesce, disattiva il vecchio (o lo cancella con delete_old)."""
+    if cms not in ("wp", "joomla"):
+        raise HTTPException(422, "cms deve essere 'wp' o 'joomla'")
+    if kind not in ("plugin", "theme"):
+        raise HTTPException(422, "kind deve essere 'plugin' o 'theme'")
+    fname = (package.filename or "package.zip")
+    if not fname.lower().endswith(".zip"):
+        raise HTTPException(422, "Il pacchetto deve essere un file .zip")
+    old_type, old_slug = old_type.strip(), old_slug.strip()
+    if not old_type or not old_slug:
+        raise HTTPException(422, "Estensione da sostituire non valida")
+    if old_slug in _SELF_SLUG[cms]:
+        raise HTTPException(422, "Il connettore Sentinel TD non si sostituisce da qui")
+    try:
+        ids = [int(x) for x in str(site_ids).split(",") if x.strip()]
+    except ValueError:
+        raise HTTPException(422, "site_ids non valido")
+    # solo i siti che hanno il vecchio, secondo l'ultimo controllo
+    targets = (await s.execute(
+        select(Site).join(Extension, Extension.site_id == Site.id)
+        .where(Site.id.in_(ids), Site.cms == cms, Extension.type == old_type, Extension.slug == old_slug)
+    )).scalars().unique().all()
+    if not targets:
+        raise HTTPException(422, "Nessuno dei siti selezionati ha l'estensione da sostituire")
+    content = await package.read()
+    if not content:
+        raise HTTPException(422, "Pacchetto vuoto")
+    return await start_install_job(targets, content, fname, cms, kind, bool(activate),
+                                   replace={"type": old_type, "slug": old_slug, "delete": bool(delete_old)})
+
+
+async def retire_old(site: Site, res: dict, rep: dict) -> dict:
+    """Sostituzione, dopo l'installazione riuscita del nuovo: spegne (o cancella) il vecchio e
+    completa l'esito del sito. Se il vecchio resta acceso, il sito risulta fallito."""
+    new = f" · {res['new']}" if res.get("new") else ""
+    if (res.get("slug") or "").lower() == rep["slug"].lower() and (res.get("type") or rep["type"]) == rep["type"]:
+        # lo zip e' la stessa estensione: spegnerla vorrebbe dire spegnere quella appena installata
+        return {**res, "message": f"installato{new}: è la stessa estensione, niente da togliere"}
+    what = "cancellato" if rep.get("delete") else "disattivato"
+    old = await _uninstall_one(site, rep["type"], rep["slug"], keep=not rep.get("delete"))
+    if not old.get("ok"):
+        return {**res, "ok": False, "error": f"nuovo installato{new}, ma il vecchio non è stato {what}: {old.get('error') or 'errore'}"}
+    return {**res, "message": f"nuovo installato{new}; vecchio " + (f"da {what.replace('ato', 'are')}: in coda (modalità firewall)" if old.get("queued") else what)}
 
 
 @router.get("/jobs/{job}")
@@ -249,8 +308,18 @@ async def install_job(job: str):
     }
 
 
-async def _uninstall_one(site: Site, ext_type: str, slug: str) -> dict:
-    """Chiede al connettore di rimuovere un'estensione. Ritorna l'esito (non solleva)."""
+# connettori che sanno disattivare senza cancellare (keep=1). Uno piu' vecchio ignora il parametro
+# e CANCELLA l'estensione coi suoi dati: a quelli la richiesta non si manda.
+KEEP_MIN_CONNECTOR = {"wp": "2.43.0", "joomla": "1.44.0"}
+
+
+async def _uninstall_one(site: Site, ext_type: str, slug: str, keep: bool = False) -> dict:
+    """Chiede al connettore di rimuovere un'estensione, o con keep di disattivarla soltanto.
+    Ritorna l'esito (non solleva)."""
+    if keep and relay._vt(site.connector_version or "") < relay._vt(KEEP_MIN_CONNECTOR[site.cms]):
+        return {"ok": False, "slug": slug, "type": ext_type,
+                "error": f"il connettore del sito ({site.connector_version or 'versione sconosciuta'}) non sa disattivare "
+                         f"senza cancellare: serve la {KEEP_MIN_CONNECTOR[site.cms]}"}
     headers = site_headers(site, {
         "Authorization": f"Bearer {site.token}",
         # copia del token in un header che nessun hosting filtra: alcuni Apache in
@@ -265,7 +334,7 @@ async def _uninstall_one(site: Site, ext_type: str, slug: str) -> dict:
         # modalita' firewall: la rimozione la fa il connettore al suo prossimo contatto
         if await relay.jobs_blocked(site.id):
             return {"ok": False, "error": relay.no_jobs_message(), "slug": slug, "type": ext_type}
-        await relay.push_job(site.id, "uninstall", {"type": ext_type, "slug": slug})
+        await relay.push_job(site.id, "uninstall", {"type": ext_type, "slug": slug, "keep": "1" if keep else "0"})
         return {"ok": True, "queued": True, "error": "", "name": slug, "slug": slug, "type": ext_type,
                 "message": "in coda (modalità firewall): il sito lo farà al prossimo contatto, entro pochi minuti"}
     try:
@@ -274,7 +343,7 @@ async def _uninstall_one(site: Site, ext_type: str, slug: str) -> dict:
                 r = await client.post(
                     wp_rest_url(site, "uninstall", f"_={cb}"),
                     headers={**headers, "Content-Type": "application/json"},
-                    json={"type": ext_type, "slug": slug},
+                    json={"type": ext_type, "slug": slug, "keep": "1" if keep else "0"},
                 )
                 raise_for_site(r)
                 d = r.json()
@@ -282,7 +351,7 @@ async def _uninstall_one(site: Site, ext_type: str, slug: str) -> dict:
                 params = {
                     "option": "com_ajax", "plugin": "tdpanopticon", "group": "system",
                     "format": "json", "task": "uninstall",
-                    "extype": ext_type, "slug": slug, "_": cb,
+                    "extype": ext_type, "slug": slug, "keep": 1 if keep else 0, "_": cb,
                 }
                 r = await client.post(f"{site.url.rstrip('/')}/index.php", headers=headers, params=params)
                 raise_for_site(r)
@@ -294,6 +363,7 @@ async def _uninstall_one(site: Site, ext_type: str, slug: str) -> dict:
             "slug": str(d.get("slug", slug)),
             "type": str(d.get("type", ext_type)),
             "removed": bool(d.get("removed", False)),
+            "deactivated": bool(d.get("deactivated", False)),
         }
     except httpx.HTTPStatusError as ex:
         return {"ok": False, "error": f"HTTP {ex.response.status_code}"}

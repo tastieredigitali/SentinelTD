@@ -1,5 +1,54 @@
 # Changelog
 
+## 2.59.3 — Ripristino automatico: una home in errore si riguarda prima di crederci
+
+### Fixed
+- **Il ripristino automatico partiva su un errore di un momento** (07/12/2026, Anip, Essential
+  Addons for Elementor 6.8.11 → 6.8.12: home in errore alla prima foto dopo l'aggiornamento,
+  ripristino non riuscito perche' anche il connettore rispondeva 500, avviso "va guardata a mano";
+  poco dopo il sito era a posto da solo, con il plugin aggiornato). Bastava UNA foto in errore,
+  30 secondi dopo l'aggiornamento. Ora una home in errore (messaggio di errore o HTTP 5xx) si
+  riguarda fino a due volte, ognuna dopo la stessa attesa: se nel frattempo torna a rispondere
+  non si ripristina niente e non parte nessun avviso di ripristino. Il ripristino parte solo se
+  resta in errore a tutte e tre le foto.
+
+## 2.59.2 — Connettori: sui siti Joomla niente "guarda in wp-content/mu-plugins"
+
+### Fixed
+- **Impostazioni → Connettori, "siti esclusi dal giro": ai siti Joomla si diceva di guardare in
+  `wp-content/mu-plugins`**, che e' una cartella di WordPress (03/12/2026, dopo il giro del
+  connettore 1.44.0: 14 siti Joomla). Su Joomla "già installato" vuol dire solo che il sito non ha
+  ancora dichiarato la versione nuova: ora dice di fare *Check ora* e, se resta la vecchia, di
+  reinstallare il connettore dal backend di Joomla.
+
+## 2.59.1 — "Senza licenza" non e' piu' un problema da tenere d'occhio
+
+### Fixed
+- **Un prodotto segnato "senza licenza" in Estensioni non compare piu' tra gli aggiornamenti
+  falliti** della dashboard ("Da tenere d'occhio") e dei report (03/12/2026: GP Premium su Fausti
+  Legnami, Pubblicità Belluno, VisitSegusino e Vivaio Mares, tutti gia' segnati). Togliendo il
+  segno con *Riprova* torna a contare.
+
+## 2.59.0 — Sostituisci un'estensione con un'altra (connettori WordPress 2.43.0, Joomla 1.44.0)
+
+### Added
+- **Operazioni in blocco → Sostituisci** (WordPress e Joomla). Cerchi l'estensione da sostituire,
+  restano in elenco solo i siti che la hanno, carichi lo zip della nuova: Sentinel la installa (e la
+  attiva) su quei siti e, solo dove l'installazione riesce, **disattiva** la vecchia. File e dati
+  della vecchia restano, cosi' la nuova puo' importarli; la si toglie poi con *Rimuovi*. Con la
+  spunta "Cancella il vecchio dopo l'installazione" viene cancellata subito (i suoi dati si
+  perdono). Dove l'installazione fallisce la vecchia non viene toccata; se la nuova si installa ma
+  la vecchia resta accesa, il sito risulta fallito col motivo.
+- **Connettori: disattivare senza cancellare** (WordPress 2.43.0, Joomla 1.44.0). Serve alla
+  sostituzione. Un connettore piu' vecchio cancellerebbe la vecchia estensione coi suoi dati: su
+  quei siti Sentinel non manda la richiesta e lo dice nell'esito ("serve la 2.43.0"). Prima di
+  usare Sostituisci senza la spunta, aggiorna il connettore sui siti (Impostazioni → Connettori).
+
+### Fixed
+- **File del core: `wp-admin/php_errorlog` non e' piu' "1 in piu'"** (connettore WordPress
+  2.43.0). E' il log PHP che alcuni hosting scrivono li' (03/12/2026: Prima Piuma, Villa Mazzucco),
+  come `error_log`, gia' escluso.
+
 ## 2.58.2 — Joomla: download fallito in giallo, nuovo tentativo dopo 30 minuti
 
 ### Fixed

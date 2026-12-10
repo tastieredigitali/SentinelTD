@@ -58,6 +58,7 @@ file_put_contents("$root/wp-includes/load.php", "<?php // load\n// aggiunta\n");
 file_put_contents("$root/wp-includes/css/x-cache.php", "<?php eval(\$_POST[1]);");
 file_put_contents("$root/wp-includes/.htaccess", "Deny from all\n");
 file_put_contents("$root/wp-admin/error_log", "log\n");
+file_put_contents("$root/wp-admin/php_errorlog", "log\n");   // il log PHP di alcuni hosting (2.43.0)
 unlink("$root/readme.html");
 $n = count($GLOBALS['sums_calls']);
 tdpanop_core_integrity(true);
@@ -66,7 +67,7 @@ age(21 * 3600);
 $r = tdpanop_core_integrity(true);
 check($r['state'] === 'modified' && $r['modified'] === ['wp-includes/load.php'] && $r['extra'] === ['wp-includes/css/x-cache.php']
       && $r['missing'] === ['readme.html'], 'manomesso: ' . json_encode($r));
-echo "Dopo 20 ore: file cambiato e file in piu' -> modified; .htaccess ed error_log non contano; readme.html mancante.\n";
+echo "Dopo 20 ore: file cambiato e file in piu' -> modified; .htaccess, error_log e php_errorlog non contano; readme.html mancante.\n";
 
 file_put_contents("$root/wp-includes/load.php", "<?php // load\n");
 unlink("$root/wp-includes/css/x-cache.php");

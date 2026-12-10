@@ -1218,6 +1218,24 @@ def _visual_verdict(before: dict | None, after: dict | None, cmp: dict | None, n
     return {"status": "ok", "diff": diff, "message": f"home invariata (differenza {diff:g}%){note}"}
 
 
+async def _confirm_home_ko(site: Site, shot_before: dict | None, shot_after: dict | None, visual: dict,
+                           noise: float, delay: int) -> tuple:
+    """Una home "ko" (errore o 5xx) si riguarda prima di crederci: subito dopo un aggiornamento un
+    sito puo' dare 500 per qualche decina di secondi e poi tornare su da solo. Fino a due nuove
+    foto, ognuna dopo l'attesa; alla prima non "ko" ci si ferma. Solo un "ko" che resta fa
+    partire il ripristino automatico."""
+    for n in (1, 2):
+        if visual["status"] != "ko":
+            break
+        await asyncio.sleep(max(10, delay))
+        shot_after = await _visual_shot(site, "after")
+        cmp = await _visual_compare(site) if (shot_before and shot_after) else None
+        visual = _visual_verdict(shot_before, shot_after, cmp, noise)
+        log.warning("CONTROLLO HOME '%s' (id=%s): era in errore, riguardata (%s/2): %s — %s",
+                    site.name, site.id, n, visual["status"], visual["message"])
+    return shot_after, visual
+
+
 def _visual_attachments(site: Site) -> list:
     """Le due istantanee, da allegare all'email quando la home va controllata."""
     out = []
@@ -2587,6 +2605,7 @@ async def _update_site(ctx, site_id: int, manual: bool, outcome: dict):
                 if visual2["status"] == "ok" or (visual2.get("diff") is not None and visual.get("diff") is not None and visual2["diff"] < visual["diff"]):
                     log.info("CONTROLLO HOME '%s': seconda foto migliore (%s%% → %s%%)", site.name, visual.get("diff"), visual2.get("diff"))
                     shot_after, visual = shot_after2, visual2
+            shot_after, visual = await _confirm_home_ko(site, shot_before, shot_after, visual, visual_noise, _delay)
             lvl = log.warning if visual["status"] in ("warn", "ko") else log.info
             lvl("CONTROLLO HOME '%s' (id=%s): %s — %s", site.name, site.id, visual["status"], visual["message"])
             await evlog(s, "home", {"ok": "ok", "warn": "warn", "ko": "error"}.get(visual["status"], "info"), f"Controllo della home: {visual['message']}", site=site,
@@ -3207,6 +3226,9 @@ async def install_site(ctx, job: str, site_id: int, attempt: int = 1):
                                                   "error": clean_error(res.get("error"))})
             await redis.enqueue_job("install_site", job, site_id, 2, _defer_by=60)
             return
+        if res.get("ok") and meta.get("replace"):
+            from .routers.install import retire_old
+            res = await retire_old(site, res, meta["replace"])
         await _inst_set(redis, job, site.id, {**base, **res, "state": "done", "error": clean_error(res.get("error"))})
         await evlog_now("connectors", "ok" if res.get("ok") else "error",
                         (f"Connettore installato ({res.get('new') or res.get('version') or 'versione sconosciuta'})" if res.get("ok") else f"Installazione del connettore fallita: {clean_error(res.get('error'))[:200]}"),

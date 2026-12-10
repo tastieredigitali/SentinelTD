@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Sentinel TD Agent
  * Description: Connettore di Sentinel TD: espone stato versioni/update via REST e consente aggiornamenti da remoto. Token e collegamento in Impostazioni → Sentinel TD.
- * Version: 2.42.2
+ * Version: 2.43.0
  * Author: Tastiere Digitali
  *
  * INSTALLAZIONE: carica lo zip da Plugin → Aggiungi nuovo → Carica plugin, poi attiva.
@@ -738,8 +738,7 @@ function tdpanop_core_integrity_run(string $ver, string $loc): array
                     continue;
                 }
                 $rel = substr(str_replace('\\', '/', $f->getPathname()), strlen($root));
-                if (isset($known[$rel]) || basename($rel) === '.htaccess' || basename($rel) === 'error_log'
-                    || basename($rel) === '.user.ini' || basename($rel) === 'php.ini') {
+                if (isset($known[$rel]) || in_array(basename($rel), ['.htaccess', 'error_log', 'php_errorlog', '.user.ini', 'php.ini'], true)) {
                     continue;   // file che l'hosting mette lui (regole, log, impostazioni PHP)
                 }
                 $out['n_extra']++;
@@ -2601,7 +2600,9 @@ function tdpanop_uninstall(WP_REST_Request $req)
     require_once ABSPATH . 'wp-admin/includes/theme.php';
     require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 
-    if (defined('DISALLOW_FILE_MODS') && DISALLOW_FILE_MODS) {
+    // keep=1: il plugin si disattiva soltanto, file e dati restano (sostituzione con un altro plugin)
+    $keep = (string) $req->get_param('keep') === '1';
+    if (!$keep && defined('DISALLOW_FILE_MODS') && DISALLOW_FILE_MODS) {
         return new WP_REST_Response(['ok' => false, 'error' => 'DISALLOW_FILE_MODS attivo: rimozioni bloccate'], 200);
     }
 
@@ -2630,6 +2631,9 @@ function tdpanop_uninstall(WP_REST_Request $req)
             if (is_plugin_active($file) || (is_multisite() && is_plugin_active_for_network($file))) {
                 deactivate_plugins([$file], true);
             }
+            if ($keep) {
+                return new WP_REST_Response(['ok' => true, 'error' => '', 'type' => 'plugin', 'name' => $name, 'slug' => $slug, 'removed' => false, 'deactivated' => true], 200);
+            }
             $res = delete_plugins([$file]);
             if (is_wp_error($res)) {
                 return new WP_REST_Response(['ok' => false, 'error' => $res->get_error_message()], 200);
@@ -2646,6 +2650,9 @@ function tdpanop_uninstall(WP_REST_Request $req)
                 return new WP_REST_Response(['ok' => false, 'error' => 'Tema attivo: non rimuovibile (attivane un altro prima)'], 200);
             }
             $name = (string) $t->get('Name');
+            if ($keep) {   // un tema non attivo e' gia' "spento": resta installato
+                return new WP_REST_Response(['ok' => true, 'error' => '', 'type' => 'theme', 'name' => $name, 'slug' => $slug, 'removed' => false, 'deactivated' => true], 200);
+            }
             $res = delete_theme($slug);
             if (is_wp_error($res)) {
                 return new WP_REST_Response(['ok' => false, 'error' => $res->get_error_message()], 200);
@@ -3315,7 +3322,7 @@ function tdpanop_relay_run(array $job, string $hub, array $deps = []): array
     try {
         $action = (string) ($job['action'] ?? '');
         $req = new WP_REST_Request('POST');
-        foreach (['type', 'slug', 'expected', 'backup', 'tr_wait', 'file', 'kind', 'activate'] as $k) {
+        foreach (['type', 'slug', 'expected', 'backup', 'tr_wait', 'file', 'kind', 'activate', 'keep'] as $k) {
             if (isset($job[$k]) && is_scalar($job[$k])) {
                 $req->set_param($k, (string) $job[$k]);
             }

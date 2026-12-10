@@ -440,6 +440,14 @@ KEEP_HINTS = {
     "da ricontrollare": "nessun controllo riuscito nelle ultime 26 ore: entra nel giro appena il sito risponde",
     "non ancora controllato": "Sentinel non ha ancora letto la versione del connettore: fai Check ora sul sito",
 }
+# Joomla non ha mu-plugin: li' "già installato" vuol dire solo che il sito non ha ancora
+# dichiarato la versione nuova (controllo non ancora rifatto, o file non sostituiti)
+KEEP_HINTS_JOOMLA = {"già installato": "installato, ma il sito dichiara ancora la versione vecchia: fai Check ora sul sito. Se resta la vecchia, reinstalla il connettore dal backend di Joomla"}
+
+
+def keep_hint(site) -> str:
+    why = _keep_reason(site)
+    return (KEEP_HINTS_JOOMLA if site.cms == "joomla" else {}).get(why) or KEEP_HINTS.get(why, "")
 
 
 def wp_package_for_folder(content: bytes, folder: str) -> bytes:
@@ -521,7 +529,7 @@ async def rollout_status():
                          # versione piu' vecchia ma lasciati stare (mu-plugin, altra copia in uso, ...)
                          "kept": len(kept),
                          "kept_sites": [{"id": x.id, "name": x.name, "version": x.connector_version or "?",
-                                         "why": _keep_reason(x), "hint": KEEP_HINTS.get(_keep_reason(x), "")}
+                                         "why": _keep_reason(x), "hint": keep_hint(x)}
                                         for x in kept]}
     return out
 

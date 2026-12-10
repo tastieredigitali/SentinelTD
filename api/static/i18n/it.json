@@ -2887,5 +2887,19 @@
   "fallite per la licenza": "fallite per la licenza",
   "il produttore non consegna il file": "il produttore non consegna il file",
   "non vengono riprovate": "non vengono riprovate",
-  "Per i prodotti a licenza che il produttore non consegna: Sentinel non lo riprova più. Vale per questo prodotto su tutti i siti": "Per i prodotti a licenza che il produttore non consegna: Sentinel non lo riprova più. Vale per questo prodotto su tutti i siti"
+  "Per i prodotti a licenza che il produttore non consegna: Sentinel non lo riprova più. Vale per questo prodotto su tutti i siti": "Per i prodotti a licenza che il produttore non consegna: Sentinel non lo riprova più. Vale per questo prodotto su tutti i siti",
+  "Metti un'estensione al posto di un'altra, sui siti che la hanno": "Metti un'estensione al posto di un'altra, sui siti che la hanno",
+  "Cosa sostituire": "Cosa sostituire",
+  "Con cosa sostituirlo": "Con cosa sostituirlo",
+  "Cancella il vecchio dopo l'installazione": "Cancella il vecchio dopo l'installazione",
+  "Dove il nuovo si installa, il vecchio viene solo disattivato: file e dati restano, e lo togli poi con Rimuovi. Dove l'installazione fallisce, il vecchio non viene toccato.": "Dove il nuovo si installa, il vecchio viene solo disattivato: file e dati restano, e lo togli poi con Rimuovi. Dove l'installazione fallisce, il vecchio non viene toccato.",
+  "Attenzione: cancellando il vecchio si perdono i suoi dati e le sue impostazioni. Usalo solo se il nuovo non deve importare niente.": "Attenzione: cancellando il vecchio si perdono i suoi dati e le sue impostazioni. Usalo solo se il nuovo non deve importare niente.",
+  "Scegli cosa sostituire": "Scegli cosa sostituire",
+  "Scegli lo zip del nuovo": "Scegli lo zip del nuovo",
+  "Sostituirai {0} con {1} su {2} siti": "Sostituirai {0} con {1} su {2} siti",
+  "Sostituirai {0} con {1} su {2} sito": "Sostituirai {0} con {1} su {2} sito",
+  "Sostituzione avviata su {0} siti": "Sostituzione avviata su {0} siti",
+  "Sostituzione avviata su {0} sito": "Sostituzione avviata su {0} sito",
+  "Servono il vecchio, lo zip del nuovo e almeno un sito": "Servono il vecchio, lo zip del nuovo e almeno un sito",
+  "installato, ma il sito dichiara ancora la versione vecchia: fai Check ora sul sito. Se resta la vecchia, reinstalla il connettore dal backend di Joomla": "installato, ma il sito dichiara ancora la versione vecchia: fai Check ora sul sito. Se resta la vecchia, reinstalla il connettore dal backend di Joomla"
 }

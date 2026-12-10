@@ -330,6 +330,7 @@ final class Tdpanopticon extends CMSPlugin
         $in->set('extype', (string) ($job['type'] ?? ''));
         $in->set('slug', (string) ($job['slug'] ?? ''));
         $in->set('activate', (int) ($job['activate'] ?? 1));
+        $in->set('keep', (int) ($job['keep'] ?? 0));
         $action = (string) ($job['action'] ?? '');
         if ($action === 'update') {
             return $this->doUpdate();
@@ -1059,6 +1060,38 @@ final class Tdpanopticon extends CMSPlugin
         $eid     = (int) $row->extension_id;
         $instTyp = (string) $row->type;
         $name    = (string) $row->name;
+
+        // keep=1: l'estensione si disattiva soltanto, file e dati restano (sostituzione con un'altra).
+        // Per un pacchetto si spengono le estensioni che contiene. Template, lingue e file non si
+        // spengono: un template spento rompe il sito, gli altri non hanno uno stato "attivo".
+        if ($app->getInput()->getInt('keep', 0) === 1) {
+            try {
+                $ids = [$eid];
+                if ($instTyp === 'package') {
+                    $db->setQuery($db->getQuery(true)->select($db->quoteName('extension_id'))
+                        ->from($db->quoteName('#__extensions'))
+                        ->where($db->quoteName('package_id') . ' = ' . $eid)
+                        ->where($db->quoteName('protected') . ' = 0')
+                        ->where($db->quoteName('type') . ' IN (' . implode(',', $db->quote(['component', 'module', 'plugin', 'library'])) . ')'));
+                    $ids = array_map('intval', $db->loadColumn() ?: []);
+                } elseif (in_array($instTyp, ['template', 'language', 'file'], true)) {
+                    $ids = [];
+                }
+                foreach ($ids as $id) {
+                    $this->setExtensionEnabled($db, $id, false);
+                }
+                foreach (['com_plugins', 'com_modules', '_system'] as $group) {
+                    try {
+                        Factory::getCache($group, '')->clean();
+                    } catch (\Throwable $e) {
+                        // si vedra' alla scadenza della cache
+                    }
+                }
+                return ['ok' => true, 'error' => '', 'type' => $instTyp, 'name' => $name, 'slug' => $slug, 'removed' => false, 'deactivated' => true];
+            } catch (\Throwable $e) {
+                return ['ok' => false, 'error' => $e->getMessage()];
+            }
+        }
 
         try {
             // l'Installer in com_ajax non eredita il DB dal container: passaglielo.

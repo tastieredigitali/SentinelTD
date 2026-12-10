@@ -2887,5 +2887,19 @@
   "fallite per la licenza": "failed because of the license",
   "il produttore non consegna il file": "the vendor does not deliver the file",
   "non vengono riprovate": "not retried",
-  "Per i prodotti a licenza che il produttore non consegna: Sentinel non lo riprova più. Vale per questo prodotto su tutti i siti": "For licensed products the vendor does not deliver: Sentinel stops retrying it. Applies to this product on every site"
+  "Per i prodotti a licenza che il produttore non consegna: Sentinel non lo riprova più. Vale per questo prodotto su tutti i siti": "For licensed products the vendor does not deliver: Sentinel stops retrying it. Applies to this product on every site",
+  "Metti un'estensione al posto di un'altra, sui siti che la hanno": "Put one extension in place of another, on the sites that have it",
+  "Cosa sostituire": "What to replace",
+  "Con cosa sostituirlo": "What to replace it with",
+  "Cancella il vecchio dopo l'installazione": "Delete the old one after installation",
+  "Dove il nuovo si installa, il vecchio viene solo disattivato: file e dati restano, e lo togli poi con Rimuovi. Dove l'installazione fallisce, il vecchio non viene toccato.": "Where the new one installs, the old one is only deactivated: files and data stay, and you remove it later with Remove. Where installation fails, the old one is not touched.",
+  "Attenzione: cancellando il vecchio si perdono i suoi dati e le sue impostazioni. Usalo solo se il nuovo non deve importare niente.": "Warning: deleting the old one loses its data and settings. Use it only if the new one has nothing to import.",
+  "Scegli cosa sostituire": "Choose what to replace",
+  "Scegli lo zip del nuovo": "Choose the zip of the new one",
+  "Sostituirai {0} con {1} su {2} siti": "You will replace {0} with {1} on {2} sites",
+  "Sostituirai {0} con {1} su {2} sito": "You will replace {0} with {1} on {2} site",
+  "Sostituzione avviata su {0} siti": "Replacement started on {0} sites",
+  "Sostituzione avviata su {0} sito": "Replacement started on {0} site",
+  "Servono il vecchio, lo zip del nuovo e almeno un sito": "The old one, the zip of the new one and at least one site are required",
+  "installato, ma il sito dichiara ancora la versione vecchia: fai Check ora sul sito. Se resta la vecchia, reinstalla il connettore dal backend di Joomla": "installed, but the site still reports the old version: run Check now on the site. If it stays old, reinstall the connector from the Joomla backend"
 }

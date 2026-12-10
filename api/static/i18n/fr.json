@@ -2887,5 +2887,19 @@
   "fallite per la licenza": "échouées à cause de la licence",
   "il produttore non consegna il file": "l'éditeur ne livre pas le fichier",
   "non vengono riprovate": "pas réessayées",
-  "Per i prodotti a licenza che il produttore non consegna: Sentinel non lo riprova più. Vale per questo prodotto su tutti i siti": "Pour les produits sous licence que l'éditeur ne livre pas : Sentinel ne le réessaie plus. S'applique à ce produit sur tous les sites"
+  "Per i prodotti a licenza che il produttore non consegna: Sentinel non lo riprova più. Vale per questo prodotto su tutti i siti": "Pour les produits sous licence que l'éditeur ne livre pas : Sentinel ne le réessaie plus. S'applique à ce produit sur tous les sites",
+  "Metti un'estensione al posto di un'altra, sui siti che la hanno": "Mettez une extension à la place d’une autre, sur les sites qui l’ont",
+  "Cosa sostituire": "Quoi remplacer",
+  "Con cosa sostituirlo": "Par quoi le remplacer",
+  "Cancella il vecchio dopo l'installazione": "Supprimer l’ancienne après l’installation",
+  "Dove il nuovo si installa, il vecchio viene solo disattivato: file e dati restano, e lo togli poi con Rimuovi. Dove l'installazione fallisce, il vecchio non viene toccato.": "Là où la nouvelle s’installe, l’ancienne est seulement désactivée : fichiers et données restent, et vous la retirez ensuite avec Supprimer. Là où l’installation échoue, l’ancienne n’est pas touchée.",
+  "Attenzione: cancellando il vecchio si perdono i suoi dati e le sue impostazioni. Usalo solo se il nuovo non deve importare niente.": "Attention : supprimer l’ancienne fait perdre ses données et ses réglages. À utiliser seulement si la nouvelle n’a rien à importer.",
+  "Scegli cosa sostituire": "Choisissez quoi remplacer",
+  "Scegli lo zip del nuovo": "Choisissez le zip de la nouvelle",
+  "Sostituirai {0} con {1} su {2} siti": "Vous remplacerez {0} par {1} sur {2} sites",
+  "Sostituirai {0} con {1} su {2} sito": "Vous remplacerez {0} par {1} sur {2} site",
+  "Sostituzione avviata su {0} siti": "Remplacement lancé sur {0} sites",
+  "Sostituzione avviata su {0} sito": "Remplacement lancé sur {0} site",
+  "Servono il vecchio, lo zip del nuovo e almeno un sito": "Il faut l’ancienne, le zip de la nouvelle et au moins un site",
+  "installato, ma il sito dichiara ancora la versione vecchia: fai Check ora sul sito. Se resta la vecchia, reinstalla il connettore dal backend di Joomla": "installé, mais le site déclare encore l’ancienne version : lancez Vérifier maintenant sur le site. Si elle reste ancienne, réinstallez le connecteur depuis l’administration Joomla"
 }

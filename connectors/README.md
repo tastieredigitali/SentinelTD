@@ -4,8 +4,8 @@ Sentinel TD talks to each website through a small connector installed on the sit
 
 | Platform | Source | Current version |
 |---|---|---|
-| WordPress | `wordpress/td-panopticon/` | 2.42.2 |
-| Joomla 4/5/6 | `joomla/plg_system_tdpanopticon/` | 1.43.3 |
+| WordPress | `wordpress/td-panopticon/` | 2.43.0 |
+| Joomla 4/5/6 | `joomla/plg_system_tdpanopticon/` | 1.44.0 |
 
 The internal identifiers (`td-panopticon` folder, `tdpanopticon` Joomla element, REST
 namespace `tdpanopticon/v1`, token option name) are kept from the original project name
@@ -87,6 +87,11 @@ what the site sends *out*.
   package it returned empty name, type and version: the installed ids now come from
   `onExtensionAfterInstall`. The plugin and module caches are cleaned after enabling. A template
   is only enabled in the extensions table: the site's default style is not changed.
+- WordPress 2.43.0 / Joomla 1.44.0: `uninstall` accepts `keep=1`: the extension is only deactivated
+  (Joomla: disabled; for a package, the extensions it contains), files and data stay. Used by
+  *Bulk operations → Replace*. Older connectors ignore the parameter and delete, so Sentinel TD does
+  not send it to them. WordPress also ignores `php_errorlog` (the host's PHP log) among the extra
+  files in `wp-admin`/`wp-includes`.
 - WordPress 2.42.2: when a GP Premium update gets no package, the license state is asked to
   GeneratePress (`check_license`, one request, remembered for an hour, nothing written on the
   site): the stored status says "valid" from the activation day even years after expiry.

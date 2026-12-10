@@ -35,7 +35,7 @@ function sentinel() {
     selMode: false, selIds: [],
     drawer: null,      // 'site' | 'install' | 'tags' | null
     form: {}, formErr: '', confirm: null,
-    inst: { mode: 'install', cms: 'wp', kind: 'plugin', activate: true, file: null, q: '', results: [], searched: false, rmItems: [], sel: [], busy: false, out: [], openKeys: [], job: '', progress: null },
+    inst: { mode: 'install', cms: 'wp', kind: 'plugin', activate: true, file: null, q: '', results: [], searched: false, rmItems: [], sel: [], busy: false, out: [], openKeys: [], job: '', progress: null, delOld: false },
     tagsForm: { add: '', remove: '' },
     account: { username: '', oldPw: '', newPw: '', msg: '', err: '' },
     notif: { events: [], cur: null, edit: null, preview: null, msg: '', err: '', busy: false, tab: 'email', previewTab: 'email', source: false },
@@ -821,11 +821,11 @@ function sentinel() {
     get allTags() { const set = new Set(); this.sites.forEach(s => this.siteTags(s).forEach(t => set.add(t))); return [...set].sort(); },
 
     // ---------- install / remove ----------
-    openInstall(mode = 'install') { this.inst = { ...this.inst, mode, file: null, q: '', results: [], searched: false, rmItems: [], sel: [], out: [], openKeys: [], siteFilter: '', drag: false }; this.drawer = 'install'; },
+    openInstall(mode = 'install') { this.inst = { ...this.inst, mode, delOld: false, file: null, q: '', results: [], searched: false, rmItems: [], sel: [], out: [], openKeys: [], siteFilter: '', drag: false }; this.drawer = 'install'; },
     instSites() {
       const base = this.sites.filter(s => s.cms === this.inst.cms && s.enabled);
-      if (this.inst.mode !== 'remove') return base;
-      // in RIMOZIONE mostra solo i siti che hanno davvero almeno una delle estensioni
+      if (this.inst.mode === 'install') return base;
+      // in RIMOZIONE e in SOSTITUZIONE mostra solo i siti che hanno davvero almeno una delle estensioni
       // scelte: selezionarne altri produceva solo errori "non trovata"
       const have = new Set(this.inst.rmItems.flatMap(i => i.site_ids || []));
       return base.filter(s => have.has(s.id));
@@ -849,6 +849,8 @@ function sentinel() {
       if (this.instSelected(r)) {
         this.inst.rmItems = this.inst.rmItems.filter(i => !(i.type === r.type && i.slug === r.slug));
       } else {
+        // in SOSTITUZIONE il vecchio e' uno solo: sceglierne un altro prende il suo posto
+        if (this.inst.mode === 'replace') { this.inst.rmItems = []; this.inst.sel = []; }
         this.inst.rmItems.push({ type: r.type, slug: r.slug, name: r.name, site_ids: r.site_ids, site_details: r.site_details || [] });
         // selezione ESPLICITA: scegliendo l'estensione si spuntano i siti che la hanno,
         // poi si deseleziona chi non si vuole toccare (niente piu' "vuoto = tutti")
@@ -860,12 +862,12 @@ function sentinel() {
     // ---- operazioni in blocco: comandi del flusso guidato ----
     instSetMode(m) {
       if (this.inst.mode === m) return;
-      Object.assign(this.inst, { mode: m, sel: [], out: [], rmItems: [], results: [], searched: false, q: '', siteFilter: '', file: null, openKeys: [] });
+      Object.assign(this.inst, { mode: m, delOld: false, sel: [], out: [], rmItems: [], results: [], searched: false, q: '', siteFilter: '', file: null, openKeys: [] });
     },
     instSetCms(c) {
       if (this.inst.cms === c) return;
       Object.assign(this.inst, { cms: c, kind: 'plugin', activate: true, sel: [], out: [], rmItems: [], results: [], searched: false, siteFilter: '', openKeys: [] });
-      if (this.inst.mode === 'remove' && this.inst.q.trim()) this.instSearch();
+      if (this.inst.mode !== 'install' && this.inst.q.trim()) this.instSearch();
     },
     // plugin: attivi dopo l'installazione di base; tema: no, attivarlo cambia il tema dei siti
     instSetKind(k) { Object.assign(this.inst, { kind: k, activate: k === 'plugin' }); },
@@ -908,6 +910,7 @@ function sentinel() {
     },
     get instCanRun() {
       if (this.inst.busy || !this.inst.sel.length) return false;
+      if (this.inst.mode === 'replace') return !!this.inst.file && this.inst.rmItems.length > 0;
       return this.inst.mode === 'install' ? !!this.inst.file : this.inst.rmItems.length > 0;
     },
     pl(n, one, many) { return n === 1 ? one : many; },   // singolare/plurale italiano
@@ -919,6 +922,12 @@ function sentinel() {
         return `Installerai ${this.inst.file.name} su ${n} ${this.pl(n, 'sito', 'siti')}`;
       }
       const k = this.inst.rmItems.length;
+      if (this.inst.mode === 'replace') {
+        if (!k) return 'Scegli cosa sostituire';
+        if (!this.inst.file) return 'Scegli lo zip del nuovo';
+        if (!n) return 'Scegli almeno un sito';
+        return `Sostituirai ${this.inst.rmItems[0].name} con ${this.inst.file.name} su ${n} ${this.pl(n, 'sito', 'siti')}`;
+      }
       if (!k) return 'Scegli cosa rimuovere';
       if (!n) return 'Scegli almeno un sito';
       return `Rimuoverai ${k} ${this.pl(k, 'estensione', 'estensioni')} da ${n} ${this.pl(n, 'sito', 'siti')}`;
@@ -971,6 +980,21 @@ function sentinel() {
         if (!r.ok || !d.job) { this.inst.out = [{ ok: false, message: d.detail || 'errore' }]; this.inst.busy = false; return; }
         // in sottofondo: la pagina legge l'avanzamento, e si puo' anche cambiare pagina
         this.say(`Installazione avviata su ${d.total} ${this.pl(d.total, 'sito', 'siti')}`);
+        this.pollInstall(d.job);
+      } catch (e) { this.inst.busy = false; }
+    },
+    async runReplace() {
+      const old = this.inst.rmItems[0];
+      if (!old || !this.inst.file || !this.inst.sel.length) { this.say('Servono il vecchio, lo zip del nuovo e almeno un sito'); return; }
+      if (this.inst.delOld && !confirm(`Cancellare ${old.name} da ${this.inst.sel.length} siti dopo l'installazione? I suoi dati vanno persi.`)) return;
+      this.inst.busy = true; this.inst.out = [];
+      try {
+        const fd = new FormData(); fd.append('package', this.inst.file); fd.append('cms', this.inst.cms); fd.append('kind', this.inst.kind); fd.append('activate', this.inst.activate ? 'true' : 'false'); fd.append('site_ids', this.inst.sel.join(','));
+        fd.append('old_type', old.type); fd.append('old_slug', old.slug); fd.append('delete_old', this.inst.delOld ? 'true' : 'false');
+        const r = await fetch('/api/install/replace', { method: 'POST', headers: { 'Authorization': 'Bearer ' + this.token }, body: fd });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.job) { this.inst.out = [{ ok: false, message: d.detail || 'errore' }]; this.inst.busy = false; return; }
+        this.say(`Sostituzione avviata su ${d.total} ${this.pl(d.total, 'sito', 'siti')}`);
         this.pollInstall(d.job);
       } catch (e) { this.inst.busy = false; }
     },

@@ -48,15 +48,19 @@ def site_problems(site, failed_names: list[str] | None = None, now: datetime | N
 
 
 async def failed_by_site(s, site_ids: list[int] | None = None) -> dict[int, list[str]]:
-    """Nomi dei componenti ancora falliti, per sito."""
+    """Nomi dei componenti ancora falliti, per sito. I prodotti segnati "senza licenza" in
+    Estensioni non contano: hai deciso tu di non riprovarli, non sono un problema da guardare."""
     from sqlalchemy import select
-    from .models import Extension
-    q = select(Extension).where(Extension.update_failed_at.is_not(None))
+    from .models import Extension, Site
+    from .routers.plugins import nolicense_set
+    q = select(Extension, Site.cms).join(Site, Extension.site_id == Site.id).where(Extension.update_failed_at.is_not(None))
     if site_ids is not None:
         q = q.where(Extension.site_id.in_(site_ids or [0]))
+    nolic = await nolicense_set(s)
     out: dict[int, list[str]] = {}
-    for e in (await s.execute(q)).scalars().all():
-        out.setdefault(e.site_id, []).append(e.name or e.slug)
+    for e, cms in (await s.execute(q)).all():
+        if f"{cms}:{e.type}:{e.slug}" not in nolic:
+            out.setdefault(e.site_id, []).append(e.name or e.slug)
     return out
 
 
