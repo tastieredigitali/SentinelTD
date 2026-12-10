@@ -3,6 +3,7 @@ Autenticazione admin (single-user) con 2FA.
 Flusso: password -> token "pending" -> secondo fattore (TOTP o passkey) -> token pieno.
 La password vive come hash bcrypt nel DB (bootstrap dal .env al primo avvio).
 """
+import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -125,10 +126,15 @@ def verify_totp_and_consume(admin: AdminAuth, code: str) -> bool:
 
 
 # ---------- token ----------
-def make_token() -> str:
+def password_version(password_hash: str) -> str:
+    """Impronta della password nel token di sessione: cambiata la password, i token di prima non valgono."""
+    return hashlib.sha256((password_hash or "").encode()).hexdigest()[:16]
+
+
+def make_token(admin: AdminAuth) -> str:
     """Token di sessione PIENO (rilasciato solo dopo il 2FA completato)."""
     exp = datetime.now(timezone.utc) + timedelta(hours=settings.JWT_HOURS)
-    return jwt.encode({"sub": "admin", "scope": "full", "exp": exp},
+    return jwt.encode({"sub": "admin", "scope": "full", "exp": exp, "pv": password_version(admin.password_hash)},
                       settings.JWT_SECRET, algorithm="HS256")
 
 
@@ -162,12 +168,20 @@ def _decode(token: str) -> dict | None:
         return None
 
 
-def require_auth(cred: HTTPAuthorizationCredentials | None = Depends(bearer)):
-    """Richiede un token PIENO (2FA completato)."""
+async def _current_password_hash() -> str:
+    async with SessionLocal() as s:
+        return (await s.execute(select(AdminAuth.password_hash).limit(1))).scalar_one_or_none() or ""
+
+
+async def require_auth(cred: HTTPAuthorizationCredentials | None = Depends(bearer)):
+    """Richiede un token PIENO (2FA completato) rilasciato con la password attuale: cambiare la
+    password chiude le sessioni aperte prima (un token rubato non dura fino alla scadenza)."""
     if cred is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing token")
     data = _decode(cred.credentials)
     if not data or data.get("scope") != "full":
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
+    if data.get("pv") != password_version(await _current_password_hash()):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
     return True
 
@@ -184,7 +198,9 @@ def require_pending(cred: HTTPAuthorizationCredentials | None = Depends(bearer))
 
 def verify_image_token(token: str) -> bool:
     """
-    Verifica il token scoped per le immagini (scope='image' o 'full' per retrocompat).
+    Verifica il token scoped per le immagini (solo scope='image', 10 minuti). Il token pieno
+    qui non vale piu' (2.59.4): il pannello usa da tempo quello delle immagini, e un token pieno
+    in query finirebbe nei log.
     Usato come query param da media.py, non come Bearer header.
     """
     if not token:
@@ -192,7 +208,7 @@ def verify_image_token(token: str) -> bool:
     data = _decode(token)
     if not data:
         return False
-    return data.get("scope") in ("image", "full")
+    return data.get("scope") == "image"
 
 
 def verify_token(token: str) -> bool:

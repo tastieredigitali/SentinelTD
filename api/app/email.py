@@ -76,5 +76,6 @@ async def send_report(subject: str, html_body: str, attachments: list[tuple[str,
         username=settings.SMTP_USER or None,
         password=settings.SMTP_PASS or None,
         use_tls=use_tls,
-        start_tls=start_tls if not use_tls else False,
+        # 587: obbligatorio. Altre porte (25, 2525): si cifra se il server lo offre, invece di andare in chiaro
+        start_tls=False if use_tls else (True if start_tls else None),
     )

@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Sentinel TD Agent
  * Description: Connettore di Sentinel TD: espone stato versioni/update via REST e consente aggiornamenti da remoto. Token e collegamento in Impostazioni → Sentinel TD.
- * Version: 2.43.0
+ * Version: 2.43.1
  * Author: Tastiere Digitali
  *
  * INSTALLAZIONE: carica lo zip da Plugin → Aggiungi nuovo → Carica plugin, poi attiva.
@@ -780,7 +780,7 @@ function tdpanop_core_integrity(bool $refresh): array
 /* ---------------------------------------------------------------------------
  * Copia prima dell'aggiornamento e ripristino.
  * Prima di aggiornare un plugin o un tema, la sua cartella viene zippata in
- * wp-content/uploads/sentinel-backups/ ({tipo}-{slug}-{versione}-{data}.zip). Il pannello
+ * wp-content/uploads/sentinel-backups-{casuale}/ ({tipo}-{slug}-{versione}-{data}.zip). Il pannello
  * puo' poi RIPRISTINARE quella versione con un clic, o da solo se la home si rompe dopo
  * l'aggiornamento. Limiti: niente copia oltre i 300 MB (temi e plugin con dentro media) e
  * se lo spazio non basta; si tiene solo l'ultima copia per elemento e niente oltre 14 giorni.
@@ -792,10 +792,45 @@ if (!defined('TDPANOP_BACKUP_MAX_BYTES')) {
     define('TDPANOP_BACKUP_DAYS', 14);
 }
 
+/**
+ * Percorso della cartella delle copie, '' se non c'e' e non va creata. Il nome ha una parte
+ * casuale (2.43.1): gli zip stanno sotto uploads, e su Nginx il .htaccess non vale, quindi con
+ * il nome fisso "sentinel-backups" chi indovinava il nome di una copia se la scaricava. La
+ * cartella col nome di prima viene rinominata al primo passaggio.
+ */
+function tdpanop_backup_path(bool $create): string
+{
+    $base = '';
+    if (function_exists('wp_upload_dir')) {
+        $up = wp_upload_dir(null, false);
+        $base = (string) ($up['basedir'] ?? '');
+    }
+    if ($base === '' && defined('WP_CONTENT_DIR')) {
+        $base = WP_CONTENT_DIR . '/uploads';
+    }
+    if ($base === '') {
+        return '';
+    }
+    $base = rtrim($base, '/');
+    $old  = $base . '/sentinel-backups';
+    $name = (string) get_option('tdpanop_backup_dirname', '');
+    if (!preg_match('/^sentinel-backups-[0-9a-f]{32}$/', $name)) {
+        if (!$create && !is_dir($old)) {
+            return '';
+        }
+        $name = 'sentinel-backups-' . bin2hex(random_bytes(16));
+        update_option('tdpanop_backup_dirname', $name, false);
+    }
+    $dir = $base . '/' . $name;
+    if (is_dir($old) && !is_dir($dir) && !@rename($old, $dir)) {
+        return $old;       // non si rinomina (permessi): si resta dov'era, come prima
+    }
+    return $dir;
+}
+
 function tdpanop_backup_dir(): string
 {
-    $up  = wp_upload_dir(null, false);
-    $dir = rtrim((string) ($up['basedir'] ?? WP_CONTENT_DIR . '/uploads'), '/') . '/sentinel-backups';
+    $dir = tdpanop_backup_path(true);
     if (!is_dir($dir)) {
         @mkdir($dir, 0755, true);
     }
@@ -926,16 +961,8 @@ function tdpanop_backup_item(string $type, string $slug): array
  */
 function tdpanop_backups_clear(): int
 {
-    $base = '';
-    if (function_exists('wp_upload_dir')) {
-        $up = wp_upload_dir(null, false);
-        $base = (string) ($up['basedir'] ?? '');
-    }
-    if ($base === '' && defined('WP_CONTENT_DIR')) {
-        $base = WP_CONTENT_DIR . '/uploads';
-    }
-    $dir = rtrim($base, '/') . '/sentinel-backups';
-    if ($base === '' || !is_dir($dir)) {
+    $dir = tdpanop_backup_path(false);
+    if ($dir === '' || !is_dir($dir)) {
         return 0;          // mai fatte copie qui: niente da togliere (e la cartella non si crea)
     }
     $n = 0;

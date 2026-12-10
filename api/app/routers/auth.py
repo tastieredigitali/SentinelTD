@@ -97,7 +97,7 @@ async def login(request: Request, payload: LoginIn, s: AsyncSession = Depends(ge
 
     # se non ha 2FA configurato -> entra subito, ma segnala di configurarlo
     if not has_2fa(admin):
-        return {"token": make_token(), "image_token": make_image_token(), "needs_2fa_setup": True}
+        return {"token": make_token(admin), "image_token": make_image_token(), "needs_2fa_setup": True}
 
     # 2FA attivo: rilascia token pending e lista metodi disponibili
     methods = []
@@ -173,7 +173,7 @@ async def totp_verify(request: Request, payload: TotpCode, _: dict = Depends(req
     if not verify_totp_and_consume(admin, payload.code):
         raise HTTPException(401, "Codice non valido")
     await s.commit()
-    return {"token": make_token(), "image_token": make_image_token()}
+    return {"token": make_token(admin), "image_token": make_image_token()}
 
 
 @router.get("/image-token")
@@ -228,7 +228,8 @@ async def change_password(payload: ChangePw, _: bool = Depends(require_auth), s:
         raise HTTPException(400, "La nuova password deve avere almeno 8 caratteri")
     admin.password_hash = hash_password(payload.new_password)
     await s.commit()
-    return {"ok": True}
+    # i token di prima non valgono piu': a chi ha cambiato la password va quello nuovo, gli altri escono
+    return {"ok": True, "token": make_token(admin), "image_token": make_image_token()}
 
 
 # ============ PASSKEY / WebAuthn ============
@@ -390,4 +391,4 @@ async def webauthn_login_complete(request: Request, payload: LoginComplete, _: d
     set_passkeys(admin, pks)
     await s.commit()
     await _challenge_del(ckey)
-    return {"token": make_token(), "image_token": make_image_token()}
+    return {"token": make_token(admin), "image_token": make_image_token()}

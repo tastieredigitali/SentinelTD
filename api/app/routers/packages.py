@@ -192,6 +192,15 @@ async def harvest_package(body: dict, s: AsyncSession = Depends(get_session)):
         raise HTTPException(409, str(ex))
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(502, f"Pacchetto non ottenuto da {site.name}: {str(ex)[:300]}")
+    # il sito risponde con uno zip suo: deve essere il prodotto chiesto, non un altro. Un sito
+    # compromesso potrebbe rispondere con lo zip di un altro plugin a versione alta, che il giro
+    # notturno installerebbe su tutti i siti che hanno quel plugin
+    try:
+        meta = inspect_zip(data)
+    except ValueError as ex:
+        raise HTTPException(422, str(ex))
+    if (meta["kind"], meta["slug"]) != (kind, slug):
+        raise HTTPException(422, f"{site.name} ha risposto con un altro prodotto ({meta['kind']} {meta['slug']}): pacchetto rifiutato")
     out = await _store_package(s, data)
     out["from_site"] = site.name
     return out

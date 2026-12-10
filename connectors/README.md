@@ -4,7 +4,7 @@ Sentinel TD talks to each website through a small connector installed on the sit
 
 | Platform | Source | Current version |
 |---|---|---|
-| WordPress | `wordpress/td-panopticon/` | 2.43.0 |
+| WordPress | `wordpress/td-panopticon/` | 2.43.1 |
 | Joomla 4/5/6 | `joomla/plg_system_tdpanopticon/` | 1.44.0 |
 
 The internal identifiers (`td-panopticon` folder, `tdpanopticon` Joomla element, REST
@@ -87,6 +87,10 @@ what the site sends *out*.
   package it returned empty name, type and version: the installed ids now come from
   `onExtensionAfterInstall`. The plugin and module caches are cleaned after enabling. A template
   is only enabled in the extensions table: the site's default style is not changed.
+- WordPress 2.43.1: the folder of the copies made before an update has a random part in its name
+  (`wp-content/uploads/sentinel-backups-<32 hex>/`, saved in the option `tdpanop_backup_dirname`).
+  With the fixed name the zips could be downloaded by guessing their name on servers that ignore
+  `.htaccess` (Nginx). The old `sentinel-backups/` folder is renamed at the first update or restore.
 - WordPress 2.43.0 / Joomla 1.44.0: `uninstall` accepts `keep=1`: the extension is only deactivated
   (Joomla: disabled; for a package, the extensions it contains), files and data stay. Used by
   *Bulk operations → Replace*. Older connectors ignore the parameter and delete, so Sentinel TD does

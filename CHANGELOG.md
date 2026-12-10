@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.59.4 — Sicurezza: confronto con le correzioni di Akeeba Panopticon 2.5.0 e 2.6.0 (connettore WordPress 2.43.1)
+
+Akeeba Panopticon, da cui Sentinel ha preso l'idea, ha chiuso l'8/12/2026 con una versione di sole
+correzioni di sicurezza. Sentinel è scritto da zero, ma ogni tipo di problema corretto lì è stato
+cercato qui. Quelli che c'erano:
+
+### Security
+- **Connettore WordPress 2.43.1: le copie fatte prima degli aggiornamenti non sono più scaricabili.**
+  Stavano in `wp-content/uploads/sentinel-backups/`, protette da un `.htaccess` che Nginx ignora: chi
+  indovinava il nome di uno zip (tipo, plugin, versione, data e ora) se lo scaricava, plugin a
+  licenza compresi. Ora la cartella ha una parte casuale nel nome
+  (`sentinel-backups-<32 caratteri>`); quella vecchia viene rinominata da sola al primo
+  aggiornamento o ripristino, con le copie dentro.
+- **"Prendi da un sito" accetta solo il prodotto chiesto.** Lo zip che il sito consegna deve essere
+  il plugin o tema richiesto: un sito compromesso poteva rispondere con lo zip di un altro plugin a
+  versione alta, che il giro notturno avrebbe installato su tutti i siti con quel plugin.
+- **Il token di un sito non parte più in chiaro.** Se un sito in https rimanda a se stesso in http
+  (hosting configurato male, o qualcuno in mezzo), token e intestazioni extra vengono tolti, come
+  già succedeva per i rimandi a un altro dominio.
+- **Cambiare la password chiude le sessioni aperte.** I token di sessione portano l'impronta della
+  password: cambiata quella, i token di prima non valgono più (prima duravano fino alla scadenza).
+  Chi cambia la password resta dentro. Dopo questo aggiornamento va rifatto il login una volta.
+- **Il token di sessione non vale più in query string** per immagini e PDF: lì vale solo il token
+  delle immagini, da 10 minuti, che il pannello usa già.
+- **`/docs`, `/redoc` e `/openapi.json` spenti**: erano raggiungibili senza login e mostravano
+  l'elenco completo delle API.
+- **Logo e favicon caricati** (anche SVG) vengono serviti con `Content-Security-Policy: sandbox`:
+  un SVG con uno script dentro, aperto direttamente, non può eseguirlo.
+- **Email: STARTTLS anche fuori dalla porta 587.** Su porte come 25 o 2525 la connessione al server
+  di posta viene cifrata quando il server lo offre, invece di andare sempre in chiaro.
+
 ## 2.59.3 — Ripristino automatico: una home in errore si riguarda prima di crederci
 
 ### Fixed

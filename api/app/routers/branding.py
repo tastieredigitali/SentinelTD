@@ -13,6 +13,10 @@ from ..models import AppSetting
 
 router = APIRouter(prefix="/api/branding", tags=["branding"])
 
+# un SVG caricato come logo, aperto direttamente, non deve poter eseguire script accanto al pannello
+_ASSET_HEADERS = {"Cache-Control": "public, max-age=300", "Content-Security-Policy": "sandbox; script-src 'none'",
+                  "X-Content-Type-Options": "nosniff"}
+
 BRAND_DIR = Path("/data/branding")
 DEFAULT_LOGO = Path("static/logo.png")
 DEFAULT_FAVICON = Path("static/favicon.png")
@@ -64,7 +68,7 @@ async def logo(s: AsyncSession = Depends(get_session)):
     p, mime, _ = await _asset(s, "logo")
     if not p.exists():
         raise HTTPException(404)
-    return FileResponse(str(p), media_type=mime, headers={"Cache-Control": "public, max-age=300"})
+    return FileResponse(str(p), media_type=mime, headers=_ASSET_HEADERS)
 
 
 @router.get("/favicon")
@@ -72,7 +76,7 @@ async def favicon(s: AsyncSession = Depends(get_session)):
     p, mime, _ = await _asset(s, "favicon")
     if not p.exists():
         raise HTTPException(404)
-    return FileResponse(str(p), media_type=mime, headers={"Cache-Control": "public, max-age=300"})
+    return FileResponse(str(p), media_type=mime, headers=_ASSET_HEADERS)
 
 
 @router.post("/{kind}")

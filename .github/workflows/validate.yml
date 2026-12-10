@@ -24,6 +24,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends php-cli php-zip
       - run: php tests/connector_removal.test.php
+      - run: php tests/connector_replace_keep.test.php
       - run: php tests/connector_mode.test.php
       - run: php tests/connector_autoupdates.test.php
       - run: php tests/connector_translations.test.php

@@ -110,6 +110,80 @@ class SecondFactorRemovalTests(unittest.IsolatedAsyncioTestCase):
             await rauth.totp_disable(rauth.CurrentPw(password="giusta"), True, session)
             self.assertFalse(admin.totp_enabled)
 
+class Hardening2594Tests(unittest.IsolatedAsyncioTestCase):
+    """2.59.4: token mai in chiaro su http, sessioni chiuse dal cambio password, pacchetto preso
+    da un sito solo se e' il prodotto chiesto."""
+
+    async def test_token_is_not_sent_in_clear_when_https_site_redirects_to_http(self):
+        from app.site_http import site_client
+        seen = []
+
+        async def handler(request):
+            seen.append((request.url.scheme, request.headers.get("X-Sentinel-Token"), request.headers.get("Authorization")))
+            if request.url.scheme == "https":
+                return httpx.Response(302, headers={"location": "http://sito.esempio.it/wp-json/x"})
+            return httpx.Response(200, json={})
+        hdr = {"X-Sentinel-Token": "segreto", "Authorization": "Bearer segreto"}
+        site = SimpleNamespace(url="https://sito.esempio.it", extra_headers="")
+        async with site_client(site, transport=httpx.MockTransport(handler), follow_redirects=True) as c:
+            await c.get("https://sito.esempio.it/wp-json/x", headers=hdr)
+        self.assertEqual(seen, [("https", "segreto", "Bearer segreto"), ("http", None, None)])
+        # controllo dello stato (client condiviso): stessa regola
+        seen.clear()
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler), follow_redirects=True,
+                                   event_hooks={"request": [connectors._strip_token_offsite]})
+        connectors._EXPECTED_HOST.set("sito.esempio.it")
+        connectors._EXPECTED_HTTPS.set(True)
+        await client.get("https://sito.esempio.it/wp-json/x", headers=hdr)
+        await client.aclose()
+        self.assertEqual(seen[1], ("http", None, None))
+        # un sito che e' in http di suo continua a ricevere il token
+        seen.clear()
+        site = SimpleNamespace(url="http://sito.esempio.it", extra_headers="")
+        async with site_client(site, transport=httpx.MockTransport(handler), follow_redirects=True) as c:
+            await c.get("http://sito.esempio.it/wp-json/x", headers=hdr)
+        self.assertEqual(seen, [("http", "segreto", "Bearer segreto")])
+
+    async def test_password_change_closes_older_sessions(self):
+        from fastapi.security import HTTPAuthorizationCredentials
+        from app import auth
+        admin = SimpleNamespace(password_hash="hash-vecchio")
+        cred = HTTPAuthorizationCredentials(scheme="Bearer", credentials=auth.make_token(admin))
+        with patch.object(auth, "_current_password_hash", AsyncMock(return_value="hash-vecchio")):
+            self.assertTrue(await auth.require_auth(cred))
+        with patch.object(auth, "_current_password_hash", AsyncMock(return_value="hash-nuovo")):
+            with self.assertRaises(HTTPException) as cm:
+                await auth.require_auth(cred)
+            self.assertEqual(cm.exception.status_code, 401)
+        # il token pieno non vale come token delle immagini (query string)
+        self.assertFalse(auth.verify_image_token(cred.credentials))
+        self.assertTrue(auth.verify_image_token(auth.make_image_token()))
+
+    async def test_harvest_refuses_a_zip_of_another_product(self):
+        import io
+        import zipfile
+        from app.routers import packages
+
+        def zip_of(slug):
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                z.writestr(f"{slug}/{slug}.php", "<?php\n/*\n * Plugin Name: X\n * Version: 99.0\n */\n")
+            return buf.getvalue()
+        site = SimpleNamespace(id=1, name="Sito bucato", cms="wp")
+        session = SimpleNamespace(get=AsyncMock(return_value=site))
+        store = AsyncMock(return_value={})
+        body = {"site_id": 1, "kind": "plugin", "slug": "yootheme"}
+        with patch.object(packages, "_store_package", store), \
+             patch("app.connectors.fetch_package", AsyncMock(return_value=(zip_of("td-popup"), "99.0"))):
+            with self.assertRaises(HTTPException) as cm:
+                await packages.harvest_package(body, session)
+            self.assertEqual(cm.exception.status_code, 422)
+            store.assert_not_awaited()
+        with patch.object(packages, "_store_package", store), \
+             patch("app.connectors.fetch_package", AsyncMock(return_value=(zip_of("yootheme"), "99.0"))):
+            self.assertEqual((await packages.harvest_package(body, session))["from_site"], "Sito bucato")
+            store.assert_awaited_once()
+
 
 if __name__ == "__main__":
     unittest.main()

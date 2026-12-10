@@ -24,7 +24,8 @@ async def lifespan(app: FastAPI):
         await close_status_client()
 
 
-app = FastAPI(title="Panopticon Lite", lifespan=lifespan)
+# niente /docs, /redoc, /openapi.json: erano pubblici e mostravano la mappa delle API (il pannello non li usa)
+app = FastAPI(title="Panopticon Lite", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 # registra il limiter sull'app + handler per 429
 app.state.limiter = limiter

@@ -169,6 +169,10 @@ if ($case === 'installata') {
     file_put_contents("$bk/index.php", "<?php\n");
     $GLOBALS['afters'] = [[]];
     run_update();                                                // il pannello manda backup=0
+    // 2.43.1: la cartella col nome fisso (scaricabile su Nginx) e' stata rinominata con una parte casuale
+    check(!is_dir($bk), 'cartella col nome fisso rinominata');
+    $bk = tdpanop_backup_dir();
+    check((bool) preg_match('~/sentinel-backups-[0-9a-f]{32}$~', $bk) && tdpanop_backup_dir() === $bk, 'nome casuale e stabile: ' . $bk);
     check(glob("$bk/*.zip") === [], 'copie gia\' fatte cancellate');
     check(!is_dir("$bk/.restore-vecchio") && is_dir("$bk/.restore-adesso"), 'avanzi vecchi via, ripristino in corso no');
     check(is_file("$bk/index.php"), 'la cartella resta protetta');
@@ -176,8 +180,7 @@ if ($case === 'installata') {
 } elseif ($case === 'copiaunica') {
     // una sola copia per elemento; le copie di un plugin col nome che inizia uguale non si toccano
     // (qui "td" e "td-panopticon", come elementor ed elementor-pro)
-    $bk = ABSPATH . 'wp-content/uploads/sentinel-backups';
-    @mkdir($bk, 0777, true);
+    $bk = tdpanop_backup_dir();
     $t = time();
     foreach (['plugin-td-1.0-20261120-100000.zip' => 300, 'plugin-td-1.1-20261121-100000.zip' => 200,
               'plugin-td-1.2-beta-1-20261122-100000.zip' => 100, 'plugin-td-panopticon-2.41.9-20261119-100000.zip' => 400] as $z => $ago) {

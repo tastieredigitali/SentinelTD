@@ -33,7 +33,7 @@ from .models import Site, Extension
 from .config import settings
 from .check_gate import CheckDeferred, status_slot, close as close_check_gate
 from . import relay
-from .site_http import (firewall_block, firewall_reason, same_site_host, secret_header_names,
+from .site_http import (firewall_block, firewall_reason, same_site_host, secret_header_names, strip_offsite,
                         site_client, site_headers, user_agent)
 
 log = logging.getLogger("sentinel.connectors")
@@ -266,6 +266,7 @@ _STATUS_LIMIT_LOOP = None
 
 
 _EXPECTED_HOST: contextvars.ContextVar[str] = contextvars.ContextVar("sentinel_expected_host", default="")
+_EXPECTED_HTTPS: contextvars.ContextVar[bool] = contextvars.ContextVar("sentinel_expected_https", default=False)
 _SECRET_NAMES: contextvars.ContextVar[frozenset] = contextvars.ContextVar(
     "sentinel_secret_names", default=frozenset({"authorization", "x-sentinel-token"}))
 
@@ -274,10 +275,8 @@ async def _strip_token_offsite(request: httpx.Request) -> None:
     """Hook di httpx: su una richiesta verso un host che non e' il sito (redirect altrove) toglie
     Authorization, X-Sentinel-Token e le intestazioni extra del sito. www.sito.it e sito.it sono
     lo stesso sito (2.48.0): prima il redirect fra le due forme toglieva il token (HTTP 401)."""
-    expected = _EXPECTED_HOST.get()
-    if expected and not same_site_host(request.url.host, expected):
-        for name in _SECRET_NAMES.get():
-            request.headers.pop(name, None)
+    # stesso host ma da https a http: il token viaggerebbe in chiaro (2.59.4)
+    strip_offsite(request, _EXPECTED_HOST.get(), _SECRET_NAMES.get(), _EXPECTED_HTTPS.get())
 
 
 async def status_client():
@@ -321,6 +320,7 @@ async def _status_get(client, endpoint, headers, timeout, secret_names=None):
     async with status_slot(endpoint, budget):
         async with _STATUS_LIMIT:
             _EXPECTED_HOST.set((httpx.URL(endpoint).host or "").lower())
+            _EXPECTED_HTTPS.set(httpx.URL(endpoint).scheme == "https")
             _SECRET_NAMES.set(frozenset(secret_names or {"authorization", "x-sentinel-token"}))
             try:
                 return await asyncio.wait_for(client.get(endpoint, headers=headers, timeout=timeout), timeout=budget)

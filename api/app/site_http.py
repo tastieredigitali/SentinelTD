@@ -116,9 +116,10 @@ def same_site_host(a: str | None, b: str | None) -> bool:
     return bool(_bare(a)) and _bare(a) == _bare(b)
 
 
-def strip_offsite(request: httpx.Request, site_host: str, names: set[str]) -> None:
-    """Su una richiesta verso un host che non e' il sito (redirect altrove) toglie i segreti."""
-    if site_host and not same_site_host(request.url.host, site_host):
+def strip_offsite(request: httpx.Request, site_host: str, names: set[str], https: bool = False) -> None:
+    """Su una richiesta verso un host che non e' il sito (redirect altrove) toglie i segreti.
+    https: il sito e' in https; un redirect allo stesso host in http manderebbe il token in chiaro."""
+    if site_host and (not same_site_host(request.url.host, site_host) or (https and request.url.scheme == "http")):
         for name in names:
             request.headers.pop(name, None)
 
@@ -126,11 +127,12 @@ def strip_offsite(request: httpx.Request, site_host: str, names: set[str]) -> No
 def site_client(site, **kwargs) -> httpx.AsyncClient:
     """Client per le chiamate al connettore di un sito: segue i redirect come prima, ma token e
     intestazioni extra restano sul dominio del sito."""
-    host = (urlparse(getattr(site, "url", "") or "").hostname or "").lower()
+    parsed = urlparse(getattr(site, "url", "") or "")
+    host = (parsed.hostname or "").lower()
     names = secret_header_names(site)
 
     async def _hook(request: httpx.Request) -> None:
-        strip_offsite(request, host, names)
+        strip_offsite(request, host, names, parsed.scheme == "https")
 
     hooks = dict(kwargs.pop("event_hooks", None) or {})
     hooks["request"] = list(hooks.get("request", [])) + [_hook]
