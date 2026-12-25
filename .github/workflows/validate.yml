@@ -17,6 +17,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: node --test tests/i18n.test.cjs
+      - run: node --test tests/extensions_align.test.cjs
       - run: python tests/check_release.py
       - run: pip install -r tests/requirements.txt
       - run: python -m unittest discover -s tests -p 'test_*.py' -v
@@ -34,3 +35,4 @@ jobs:
       - run: php tests/connector_relay.test.php
       - run: php tests/connector_relay_admin.test.php
       - run: php tests/connector_relay_joomla.test.php
+      - run: php tests/connector_packager_joomla.test.php

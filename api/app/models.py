@@ -415,6 +415,19 @@ class Package(Base):
     filename: Mapped[str] = mapped_column(String(300), default="")
     size: Mapped[int] = mapped_column(Integer, default=0)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # 2.60.0: anche Joomla. kind e slug sono quelli dell'estensione principale dello zip (per un
+    # pacchetto pkg_: "package"); covers elenca tutte le estensioni che lo zip installa, perche'
+    # un pkg_ aggiorna in un colpo il componente e i suoi plugin: [[tipo, slug, versione], ...]
+    cms: Mapped[str] = mapped_column(String(10), default="wp", server_default="wp")
+    covers: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
+
+    @property
+    def covers_map(self) -> dict:
+        """{(tipo, slug): versione} delle estensioni che lo zip installa."""
+        try:
+            return {(str(t), str(sl)): str(v) for t, sl, v in json.loads(self.covers or "[]")}
+        except Exception:  # noqa: BLE001
+            return {}
 
 
 

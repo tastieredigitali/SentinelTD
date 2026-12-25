@@ -24,7 +24,7 @@ import socket
 import ssl
 import time
 import re
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 import httpx
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import delete, select
@@ -1084,26 +1084,41 @@ async def _wp_get(client: httpx.AsyncClient, site: Site, path: str, qs: str, hea
 
 
 
-async def fetch_package(site: Site, kind: str, slug: str, max_size: int, timeout: float = 300.0) -> tuple[bytes, str]:
-    """Zip di un plugin o tema installato sul sito (solo WordPress, connettore 2.19.0)."""
-    if site.cms != "wp":
-        raise RuntimeError("il recupero dei pacchetti funziona solo con i siti WordPress")
+async def fetch_package(site: Site, kind: str, slug: str, max_size: int, timeout: float = 300.0) -> tuple[bytes, str, str]:
+    """Zip di un plugin o tema installato sul sito (WordPress, connettore 2.19.0) o di
+    un'estensione Joomla ricostruita dal sito (connettore 1.45.0). Ritorna (zip, versione, note):
+    le note dicono cosa il sito ha lasciato fuori dallo zip (lingue non installate li')."""
     if relay.active(site):
         raise RuntimeError("sito in modalità firewall: Sentinel non può prendere pacchetti da questo sito")
-    qs = f"type={quote(kind, safe='')}&slug={quote(slug, safe='')}&_={int(time.time())}"
+    headers = _auth_headers(site, "application/zip, application/json")
     async with site_client(site, timeout=timeout, follow_redirects=True) as client:
-        r = await _wp_get(client, site, "package", qs, _auth_headers(site, "application/zip, application/json"))
-        if _rest_no_route(r):
-            raise ConnectorTooOld("il connettore di questo sito non sa ancora preparare i pacchetti: aggiornalo alla 2.19.0")
+        if site.cms == "wp":
+            qs = f"type={quote(kind, safe='')}&slug={quote(slug, safe='')}&_={int(time.time())}"
+            r = await _wp_get(client, site, "package", qs, headers)
+            if _rest_no_route(r):
+                raise ConnectorTooOld("il connettore di questo sito non sa ancora preparare i pacchetti: aggiornalo alla 2.19.0")
+        else:
+            r = await client.get(f"{site.url.rstrip('/')}/index.php", headers=headers, params={
+                "option": "com_ajax", "plugin": "tdpanopticon", "group": "system", "format": "json",
+                "task": "package", "extype": kind, "slug": slug, "_": int(time.time())})
         raise_for_site(r)
         ctype = (r.headers.get("content-type") or "").lower()
         if "zip" not in ctype:
             try:
-                err = (r.json() or {}).get("error") or "risposta inattesa"
+                d = r.json() or {}
+                if site.cms != "wp":
+                    d = d.get("data", d)
+                    d = d[0] if isinstance(d, list) and d else d
+                    if isinstance(d, dict) and "extensions" in d:
+                        # un connettore che non conosce il task risponde con lo stato del sito
+                        raise ConnectorTooOld("il connettore di questo sito non sa ancora preparare i pacchetti: aggiornalo alla 1.45.0")
+                err = (d.get("error") if isinstance(d, dict) else "") or "risposta inattesa"
+            except ConnectorTooOld:
+                raise
             except Exception:  # noqa: BLE001
                 err = f"risposta inattesa ({ctype or 'senza tipo'})"
             raise RuntimeError(err)
         data = r.content
     if len(data) > max_size:
         raise RuntimeError("pacchetto troppo grande")
-    return data, (r.headers.get("x-sentinel-version") or "")
+    return data, (r.headers.get("x-sentinel-version") or ""), unquote(r.headers.get("x-sentinel-notes") or "")[:1500]

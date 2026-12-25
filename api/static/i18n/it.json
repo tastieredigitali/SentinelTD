@@ -1615,7 +1615,7 @@
   "controllo visivo non disponibile": "controllo visivo non disponibile",
   "aggiornamento non disponibile da remoto: questo prodotto si aggiorna con la propria licenza dal backend del sito (Bacheca → Aggiornamenti)": "aggiornamento non disponibile da remoto: questo prodotto si aggiorna con la propria licenza dal backend del sito (Bacheca → Aggiornamenti)",
   "Pacchetti per plugin e temi a licenza": "Pacchetti per plugin e temi a licenza",
-  "Per i prodotti che un sito non riesce a scaricare dal produttore (es. Elementor Pro con licenza non attiva su quel dominio): carica qui lo zip e Sentinel lo installa sopra la versione presente, sui siti che ne hanno una più vecchia. Caricarne uno nuovo sostituisce il precedente.": "Per i prodotti che un sito non riesce a scaricare dal produttore (es. Elementor Pro con licenza non attiva su quel dominio): carica qui lo zip e Sentinel lo installa sopra la versione presente, sui siti che ne hanno una più vecchia. Caricarne uno nuovo sostituisce il precedente.",
+  "Per i prodotti che un sito non riesce a scaricare dal produttore (es. Elementor Pro con licenza non attiva su quel dominio): carica qui lo zip e Sentinel lo installa sopra la versione presente, sui siti che ne hanno una più vecchia. Caricarne uno nuovo sostituisce il precedente. Vale anche per gli zip delle estensioni Joomla.": "Per i prodotti che un sito non riesce a scaricare dal produttore (es. Elementor Pro con licenza non attiva su quel dominio): carica qui lo zip e Sentinel lo installa sopra la versione presente, sui siti che ne hanno una più vecchia. Caricarne uno nuovo sostituisce il precedente. Vale anche per gli zip delle estensioni Joomla.",
   "TEMA": "TEMA",
   "PLUGIN": "PLUGIN",
   "sito da aggiornare": "sito da aggiornare",
@@ -2901,5 +2901,7 @@
   "Sostituzione avviata su {0} siti": "Sostituzione avviata su {0} siti",
   "Sostituzione avviata su {0} sito": "Sostituzione avviata su {0} sito",
   "Servono il vecchio, lo zip del nuovo e almeno un sito": "Servono il vecchio, lo zip del nuovo e almeno un sito",
-  "installato, ma il sito dichiara ancora la versione vecchia: fai Check ora sul sito. Se resta la vecchia, reinstalla il connettore dal backend di Joomla": "installato, ma il sito dichiara ancora la versione vecchia: fai Check ora sul sito. Se resta la vecchia, reinstalla il connettore dal backend di Joomla"
+  "installato, ma il sito dichiara ancora la versione vecchia: fai Check ora sul sito. Se resta la vecchia, reinstalla il connettore dal backend di Joomla": "installato, ma il sito dichiara ancora la versione vecchia: fai Check ora sul sito. Se resta la vecchia, reinstalla il connettore dal backend di Joomla",
+  "Per le estensioni rimaste indietro senza un aggiornamento proposto (licenza scaduta, canale privato): Sentinel fa ricostruire lo zip della versione più alta a un tuo sito, lo mette in Pacchetti e lo installa sugli altri. Di un pacchetto (pkg_) arriva il pacchetto intero, che aggiorna tutte le sue estensioni. Quelle bloccate restano dove sono. Serve il connettore 1.45.0 sul sito da cui si prende.": "Per le estensioni rimaste indietro senza un aggiornamento proposto (licenza scaduta, canale privato): Sentinel fa ricostruire lo zip della versione più alta a un tuo sito, lo mette in Pacchetti e lo installa sugli altri. Di un pacchetto (pkg_) arriva il pacchetto intero, che aggiorna tutte le sue estensioni. Quelle bloccate restano dove sono. Serve il connettore 1.45.0 sul sito da cui si prende.",
+  "compreso nello zip di {0} {1}": "compreso nello zip di {0} {1}"
 }

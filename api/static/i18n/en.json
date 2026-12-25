@@ -1615,7 +1615,7 @@
   "controllo visivo non disponibile": "visual check not available",
   "aggiornamento non disponibile da remoto: questo prodotto si aggiorna con la propria licenza dal backend del sito (Bacheca → Aggiornamenti)": "update not available remotely: this product updates with its own licence from the site's admin (Dashboard → Updates)",
   "Pacchetti per plugin e temi a licenza": "Packages for licensed plugins and themes",
-  "Per i prodotti che un sito non riesce a scaricare dal produttore (es. Elementor Pro con licenza non attiva su quel dominio): carica qui lo zip e Sentinel lo installa sopra la versione presente, sui siti che ne hanno una più vecchia. Caricarne uno nuovo sostituisce il precedente.": "For products a site cannot download from the vendor (e.g. Elementor Pro with no active licence on that domain): upload the zip here and Sentinel installs it over the current version on every site running an older one. Uploading a new one replaces the previous.",
+  "Per i prodotti che un sito non riesce a scaricare dal produttore (es. Elementor Pro con licenza non attiva su quel dominio): carica qui lo zip e Sentinel lo installa sopra la versione presente, sui siti che ne hanno una più vecchia. Caricarne uno nuovo sostituisce il precedente. Vale anche per gli zip delle estensioni Joomla.": "For products a site cannot download from the vendor (e.g. Elementor Pro with no active licence on that domain): upload the zip here and Sentinel installs it over the current version on every site running an older one. Uploading a new one replaces the previous. It also works with Joomla extension zips.",
   "TEMA": "THEME",
   "PLUGIN": "PLUGIN",
   "sito da aggiornare": "site to update",
@@ -2901,5 +2901,7 @@
   "Sostituzione avviata su {0} siti": "Replacement started on {0} sites",
   "Sostituzione avviata su {0} sito": "Replacement started on {0} site",
   "Servono il vecchio, lo zip del nuovo e almeno un sito": "The old one, the zip of the new one and at least one site are required",
-  "installato, ma il sito dichiara ancora la versione vecchia: fai Check ora sul sito. Se resta la vecchia, reinstalla il connettore dal backend di Joomla": "installed, but the site still reports the old version: run Check now on the site. If it stays old, reinstall the connector from the Joomla backend"
+  "installato, ma il sito dichiara ancora la versione vecchia: fai Check ora sul sito. Se resta la vecchia, reinstalla il connettore dal backend di Joomla": "installed, but the site still reports the old version: run Check now on the site. If it stays old, reinstall the connector from the Joomla backend",
+  "Per le estensioni rimaste indietro senza un aggiornamento proposto (licenza scaduta, canale privato): Sentinel fa ricostruire lo zip della versione più alta a un tuo sito, lo mette in Pacchetti e lo installa sugli altri. Di un pacchetto (pkg_) arriva il pacchetto intero, che aggiorna tutte le sue estensioni. Quelle bloccate restano dove sono. Serve il connettore 1.45.0 sul sito da cui si prende.": "For extensions left behind with no update offered (expired license, private channel): Sentinel has one of your sites rebuild the zip of the highest version, puts it in Packages and installs it on the others. For a package (pkg_) the whole package comes, updating all of its extensions. Locked ones stay where they are. The site the zip is taken from needs connector 1.45.0.",
+  "compreso nello zip di {0} {1}": "included in the zip of {0} {1}"
 }

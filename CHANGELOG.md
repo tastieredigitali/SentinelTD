@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.60.0 — Porta all'ultima del parco anche per Joomla (connettore Joomla 1.45.0)
+
+### Added
+- **Estensioni → "Porta all'ultima del parco" funziona anche nella scheda Joomla.** Prima il
+  riquadro con le spunte c'era solo per WordPress: su Joomla le estensioni rimaste indietro senza
+  un aggiornamento proposto (com_tdseo 1.2.18 con altri siti alla 1.2.19) si potevano solo
+  guardare. Ora Sentinel fa ricostruire lo zip al sito che ha la versione più alta, lo mette in
+  Pacchetti e lo installa sui siti indietro, con esito nello Storico e nelle notifiche come ogni
+  aggiornamento.
+- **Connettore Joomla 1.45.0: zip di un'estensione installata.** Joomla conserva il manifest di
+  ogni estensione: il connettore rimette nello zip i file che il manifest elenca, dove
+  l'installazione li cerca (sito, amministrazione, media, lingue, script, SQL). Per componenti,
+  plugin, moduli, template, librerie, estensioni "file" e pacchetti.
+- **Un pacchetto (pkg_) arriva intero.** Chiedi il componente, arriva il pacchetto con dentro lo
+  zip di ogni sua estensione, come lo distribuisce il produttore: su ogni sito si installa una
+  volta sola e aggiorna tutto. Nell'elenco le altre sue estensioni risultano "compreso nello zip
+  di…" e non vengono riprese.
+- **Pacchetti accetta anche gli zip Joomla** (caricati a mano o presi da un sito), con
+  l'etichetta JOOMLA. Uno zip WordPress e uno Joomla con lo stesso nome non si sostituiscono più
+  a vicenda, e un pacchetto WordPress non conta più tra i "siti da aggiornare" i siti Joomla.
+- Nel giro di aggiornamento un pacchetto Joomla si installa sulle estensioni che Joomla non
+  aggiorna da solo: nessun aggiornamento proposto, chiave di download mancante, "senza licenza".
+  Se una delle estensioni dello zip è bloccata su quel sito, lo zip lì non si installa.
+
+### Da sapere
+- Serve il connettore 1.45.0 sul sito **da cui** si prende lo zip (sugli altri basta quello che
+  c'è). Non funziona se quel sito è in modalità firewall.
+- Le lingue di un'estensione non installate sul sito di partenza restano fuori dallo zip: sul
+  sito di arrivo quelle traduzioni restano alla versione di prima. Sentinel lo scrive nell'esito.
+- Lo zip contiene i file elencati nel manifest così come stanno sul sito di partenza: se
+  un'estensione tiene dati o configurazioni dentro le proprie cartelle, arrivano anche quelli.
+- I pacchetti di lingua di Joomla (pkg_it-IT e simili) non si ricostruiscono: li aggiorna Joomla.
+- Provato su Joomla 5.4 vero: pacchetto con componente, plugin, due moduli e un'estensione
+  "file" preso da un sito e installato su un altro dal pannello, file identici all'originale.
+
 ## 2.59.4 — Sicurezza: confronto con le correzioni di Akeeba Panopticon 2.5.0 e 2.6.0 (connettore WordPress 2.43.1)
 
 Akeeba Panopticon, da cui Sentinel ha preso l'idea, ha chiuso l'8/12/2026 con una versione di sole

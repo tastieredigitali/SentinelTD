@@ -475,7 +475,10 @@ function sentinel() {
     get fxAlignCandidates() {
       const by = {};
       for (const r of this.fx.rows) {
-        if (r.cms !== 'wp' || !r.behind || r.update || r.locked || !r.top_site_id || !['plugin', 'theme'].includes(r.type)) continue;
+        if (r.cms !== this.fx.cms || !r.behind || r.locked || !r.top_site_id) continue;
+        // WordPress: plugin e temi senza aggiornamento proposto. Joomla: ogni estensione che Joomla
+        // non aggiorna da solo (niente proposto, oppure segnata "senza licenza")
+        if (r.cms === 'wp' ? (r.update || !['plugin', 'theme'].includes(r.type)) : (r.update && !r.nolicense)) continue;
         const k = r.type + '|' + r.slug;
         (by[k] = by[k] || { key: k, type: r.type, slug: r.slug, name: r.name, top: r.top, top_site_id: r.top_site_id, top_site: r.top_site, sites: [], sel: true, state: '', msg: '' }).sites.push(r.site + ' (' + r.current + ')');
       }
@@ -488,6 +491,7 @@ function sentinel() {
       this.fxAl.running = true;
       try {
         for (const i of todo) {
+          if (i.state === 'ok') continue;   // Joomla: gia' compreso nello zip di un pacchetto preso prima
           i.state = 'run'; i.msg = 'prendo lo zip da ' + i.top_site + '…';
           try {
             const r = await this.api('/api/packages/harvest', { method: 'POST', body: JSON.stringify({ site_id: i.top_site_id, kind: i.type, slug: i.slug }) });
@@ -496,7 +500,12 @@ function sentinel() {
             const a = await this.api('/api/packages/' + d.id + '/apply', { method: 'POST' });
             const q = await a.json().catch(() => ({}));
             if (!a.ok) { i.state = 'err'; i.msg = 'zip ' + d.version + ' preso, installazione non avviata: ' + (q.detail || 'errore'); continue; }
-            i.state = 'ok'; i.msg = d.version + ' preso da ' + i.top_site + ' · avviato su ' + (q.queued || 0) + ' ' + this.pl(q.queued || 0, 'sito', 'siti');
+            i.state = 'ok'; i.msg = d.version + ' preso da ' + i.top_site + ' · avviato su ' + (q.queued || 0) + ' ' + this.pl(q.queued || 0, 'sito', 'siti') + (d.notes ? ' · ' + d.notes : '');
+            // Joomla: lo zip di un pacchetto (pkg_) aggiorna anche le altre sue estensioni in elenco
+            for (const c of (d.covers || [])) {
+              const o = todo.find(x => x !== i && x.state !== 'ok' && x.type === c.kind && x.slug === c.slug);
+              if (o) { o.state = 'ok'; o.msg = 'compreso nello zip di ' + d.name + ' ' + d.version; }
+            }
           } catch (e) { i.state = 'err'; i.msg = 'errore di rete: ' + (e && e.message || e); }
         }
       } finally { this.fxAl.running = false; this.fxAl.done = true; }

@@ -1354,7 +1354,8 @@ async def _install_package(site: Site, pkg) -> dict:
         # all'ultima del parco): il file vecchio non c'e' piu', quello nuovo si'. 30/11/2026, Geb
         # Informatica: "No such file .../plugin-td-popup-31c00857.zip" e TD Popup "a mano".
         async with SessionLocal() as _ps:
-            cur = (await _ps.execute(select(Package).where(Package.kind == pkg.kind, Package.slug == pkg.slug))).scalars().first()
+            cur = (await _ps.execute(select(Package).where(
+                Package.cms == (pkg.cms or "wp"), Package.kind == pkg.kind, Package.slug == pkg.slug))).scalars().first()
         if cur is None or cur.filename == pkg.filename:
             return {"ok": False, "error": f"file del pacchetto non leggibile: {ex}"}
         try:
@@ -2155,7 +2156,11 @@ async def _update_site(ctx, site_id: int, manual: bool, outcome: dict):
         locked = site.locked_set
         # pacchetti caricati in Sentinel, letti una volta: servono anche qui sotto per non mettere
         # in pausa un prodotto a licenza quando c'e' uno zip piu' nuovo da installare
-        packages = {(p.kind, p.slug): p for p in (await s.execute(select(Package))).scalars().all()}
+        _all_packages = (await s.execute(select(Package))).scalars().all()
+        packages = {(p.kind, p.slug): p for p in _all_packages if p.cms == "wp"}
+        # Joomla (2.60.0): uno zip puo' coprire piu' estensioni (pkg_ = componente + plugin)
+        jpackages = [p for p in _all_packages if p.cms == "joomla"] if site.cms == "joomla" else []
+        pkg_direct = {}   # id estensione -> pacchetto Joomla da installare al posto dell'aggiornamento
         # prodotti segnati "senza licenza" in Estensioni: non si riprovano (salvo zip piu' nuovo)
         try:
             from .routers.plugins import nolicense_set
@@ -2229,6 +2234,31 @@ async def _update_site(ctx, site_id: int, manual: bool, outcome: dict):
                     continue
                 e.new_version = pkg.version          # cosi' il report mostra la versione di arrivo
                 queue.append((e, e.type, e.slug, e.name, e.current_version))
+
+        # Joomla: le estensioni rimaste indietro che Joomla non aggiorna da solo in questo giro
+        # (nessun aggiornamento proposto, chiave di download mancante, "senza licenza") si
+        # portano alla versione dello zip. Un'installazione per zip: un pkg_ aggiorna tutte le sue.
+        if jpackages:
+            from .routers.packages import pending_exts
+            queued_ids = {q[0].id for q in queue if q[0] is not None}
+            site_exts = (await s.execute(select(Extension).where(Extension.site_id == site.id))).scalars().all()
+            for pkg in jpackages:
+                cov = pkg.covers_map
+                todo = pending_exts(pkg, site_exts)
+                if not todo or any(e.id in queued_ids for e in todo):
+                    continue
+                if any(f"{e.type}:{e.slug}" in locked for e in site_exts if (e.type, e.slug) in cov):
+                    continue   # una delle sue estensioni e' bloccata alla versione installata
+                e = next((x for x in todo if (x.type, x.slug) == (pkg.kind, pkg.slug)), todo[0])
+                target = cov[(e.type, e.slug)]
+                if not manual and e.update_failed_at is not None and e.update_failed_version == target \
+                        and (now - _aware(e.update_failed_at)) < cooldown:
+                    skipped.append(e.name)
+                    continue
+                e.new_version = target
+                queue.append((e, e.type, e.slug, e.name, e.current_version))
+                pkg_direct[e.id] = pkg
+                queued_ids.add(e.id)
 
         if skipped:
             log.info("Site '%s' (id=%s): %d update saltati per cooldown: %s",
@@ -2337,8 +2367,16 @@ async def _update_site(ctx, site_id: int, manual: bool, outcome: dict):
                 outcome["text"] = "tempo del giro finito (modalità firewall): il resto al prossimo giro"
                 outcome["relay_stop"] = True
                 break
-            res = await _update_one(site, etype, slug, expected=(ext.new_version if ext is not None else ""),
-                                    **({"tr_wait": tr_fresh_min} if etype == "language" and tr_fresh_min else {}))
+            direct = pkg_direct.get(ext.id) if ext is not None else None
+            if direct is not None:
+                inst = await _install_package(site, direct)
+                res = {"ok": bool(inst.get("ok")), "error": inst.get("error") or "", "noop": False, "message": "", "manual": False,
+                       "new": direct.covers_map.get((etype, slug), "") if inst.get("ok") else ""}
+                if res["ok"]:
+                    log.info("UPDATE DA PACCHETTO '%s' (id=%s): %s %s -> %s", site.name, site.id, name, current, res["new"])
+            else:
+                res = await _update_one(site, etype, slug, expected=(ext.new_version if ext is not None else ""),
+                                        **({"tr_wait": tr_fresh_min} if etype == "language" and tr_fresh_min else {}))
             if res.get("relay_timeout"):
                 # modalita' firewall: il sito non ha preso il lavoro (cron del sito fermo, sito giu').
                 # Non e' un aggiornamento fallito: niente storico ne' pausa, si riprova al prossimo giro.
@@ -2405,7 +2443,7 @@ async def _update_site(ctx, site_id: int, manual: bool, outcome: dict):
                 hint = err[err.find("(") + 1:err.rfind(")")] if ("(" in err and err.rstrip().endswith(")")) else ""
                 res["error"] = "il server del produttore non ha consegnato il file di aggiornamento a questo sito" + (f" ({hint})" if hint else "")
 
-            via_package = False
+            via_package = direct is not None and bool(res["ok"])
             if not res["ok"] and res.get("manual") and site.cms == "wp":
                 pkg = packages.get((etype, slug)) if packages else None
                 if pkg and _pkg_newer(pkg.version, current):

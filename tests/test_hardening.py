@@ -174,13 +174,13 @@ class Hardening2594Tests(unittest.IsolatedAsyncioTestCase):
         store = AsyncMock(return_value={})
         body = {"site_id": 1, "kind": "plugin", "slug": "yootheme"}
         with patch.object(packages, "_store_package", store), \
-             patch("app.connectors.fetch_package", AsyncMock(return_value=(zip_of("td-popup"), "99.0"))):
+             patch("app.connectors.fetch_package", AsyncMock(return_value=(zip_of("td-popup"), "99.0", ""))):
             with self.assertRaises(HTTPException) as cm:
                 await packages.harvest_package(body, session)
             self.assertEqual(cm.exception.status_code, 422)
             store.assert_not_awaited()
         with patch.object(packages, "_store_package", store), \
-             patch("app.connectors.fetch_package", AsyncMock(return_value=(zip_of("yootheme"), "99.0"))):
+             patch("app.connectors.fetch_package", AsyncMock(return_value=(zip_of("yootheme"), "99.0", ""))):
             self.assertEqual((await packages.harvest_package(body, session))["from_site"], "Sito bucato")
             store.assert_awaited_once()
 

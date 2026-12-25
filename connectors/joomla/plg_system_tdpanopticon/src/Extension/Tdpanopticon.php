@@ -8,6 +8,7 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Updater\Updater;
 use Joomla\CMS\Installer\Installer;
 use Joomla\CMS\Installer\InstallerHelper;
+use TastiereDigitali\Plugin\System\Tdpanopticon\Support\Packager;
 use TastiereDigitali\Plugin\System\Tdpanopticon\Support\Relay;
 
 
@@ -379,6 +380,9 @@ final class Tdpanopticon extends CMSPlugin
         }
         if ($task === 'vendorupdate') {
             return $this->doVendorUpdate();
+        }
+        if ($task === 'package') {
+            return $this->doPackage();
         }
         if ($task === 'diagnostics') {
             return ['ok' => false, 'error' => 'Diagnostica rimossa dal connettore'];
@@ -1117,6 +1121,76 @@ final class Tdpanopticon extends CMSPlugin
      * dal pannello "About" del componente. Gestiti: Balbooa Forms e Balbooa Gallery.
      * Parametro: slug.
      */
+    /**
+     * Zip installabile di un'estensione installata su questo sito (1.45.0), per "Porta all'ultima
+     * del parco": il pannello lo installa sui siti rimasti indietro. Se l'estensione fa parte di
+     * un pacchetto (pkg_) si consegna il pacchetto intero, come lo distribuisce il produttore.
+     * Riuscito: risponde con lo zip e chiude. Altrimenti l'errore, in JSON come gli altri task.
+     */
+    private function doPackage(): array
+    {
+        @set_time_limit(300);
+        $app  = Factory::getApplication();
+        $type = $app->getInput()->getCmd('extype', '');
+        $slug = $app->getInput()->getString('slug', '');
+        if (!in_array($type, ['component', 'plugin', 'module', 'template', 'library', 'package', 'file'], true) || $slug === '') {
+            return ['ok' => false, 'error' => 'tipo o estensione non validi'];
+        }
+        if ($type === 'file' && strtolower($slug) === 'joomla') {
+            return ['ok' => false, 'error' => 'il core di Joomla non si prende da qui'];
+        }
+        $db   = Factory::getContainer()->get('DatabaseDriver');
+        $find = function (string $t, string $element, string $folder = '', ?int $client = null, int $id = 0) use ($db): ?array {
+            $q = $db->getQuery(true)
+                ->select($db->quoteName(['extension_id', 'type', 'element', 'folder', 'client_id', 'package_id']))
+                ->from($db->quoteName('#__extensions'));
+            if ($id > 0) {
+                $q->where($db->quoteName('extension_id') . ' = ' . $id);
+            } else {
+                $q->where($db->quoteName('type') . ' = ' . $db->quote($t))
+                  ->where($db->quoteName('element') . ' = ' . $db->quote($element));
+                if ($folder !== '') {
+                    $q->where($db->quoteName('folder') . ' = ' . $db->quote($folder));
+                }
+                if ($client !== null) {
+                    $q->where($db->quoteName('client_id') . ' = ' . (int) $client);
+                }
+            }
+            $db->setQuery($q, 0, 1);
+            $row = $db->loadAssoc();
+            return $row ?: null;
+        };
+        $row = $find($type, $slug);
+        if (!$row) {
+            return ['ok' => false, 'error' => 'estensione non trovata: ' . $slug];
+        }
+        if ((int) $row['package_id'] > 0 && ($parent = $find('', '', '', null, (int) $row['package_id'])) && $parent['type'] === 'package') {
+            $row = $parent;
+        }
+        $tmpDir = rtrim((string) $app->get('tmp_path'), '/') ?: sys_get_temp_dir();
+        $tmp    = $tmpDir . '/tdpkg_' . bin2hex(random_bytes(8)) . '.zip';
+        $packer = new Packager(JPATH_ROOT, $find, $tmpDir);
+        try {
+            $info = $packer->build($row, $tmp);
+        } catch (\Throwable $e) {
+            @unlink($tmp);
+            return ['ok' => false, 'error' => $e->getMessage()];
+        }
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        header('Content-Type: application/zip');
+        header('Content-Length: ' . (int) filesize($tmp));
+        header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9_.\-]/', '_', (string) $row['element']) . '.zip"');
+        header('X-Sentinel-Version: ' . preg_replace('/[^A-Za-z0-9_.\-+]/', '', (string) $info['version']));
+        header('X-Sentinel-Notes: ' . rawurlencode(substr(implode(' · ', array_unique($packer->notes)), 0, 1500)));
+        header('Cache-Control: no-store');
+        readfile($tmp);
+        @unlink($tmp);
+        $app->close();
+        return [];
+    }
+
     private function doVendorUpdate(): array
     {
         return $this->doVendorUpdateBySlug(strtolower(Factory::getApplication()->getInput()->getString('slug', '')));

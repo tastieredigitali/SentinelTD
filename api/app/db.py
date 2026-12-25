@@ -251,6 +251,10 @@ async def run_migrations(conn) -> None:
             "ON CONFLICT (key) DO UPDATE SET value = '1'"
         ))
 
+    # 2.60.0: pacchetti anche per Joomla
+    await conn.execute(text("ALTER TABLE packages ADD COLUMN IF NOT EXISTS cms VARCHAR(10) NOT NULL DEFAULT 'wp'"))
+    await conn.execute(text("ALTER TABLE packages ADD COLUMN IF NOT EXISTS covers TEXT NOT NULL DEFAULT '[]'"))
+
     # estensioni: cooldown fallimento update
     await conn.execute(text("ALTER TABLE extensions ADD COLUMN IF NOT EXISTS update_failed_at TIMESTAMPTZ NULL"))
     await conn.execute(text("ALTER TABLE extensions ADD COLUMN IF NOT EXISTS update_failed_version VARCHAR(40) NOT NULL DEFAULT ''"))

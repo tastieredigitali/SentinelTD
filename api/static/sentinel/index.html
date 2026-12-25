@@ -1112,11 +1112,12 @@
               <button class="plug-kpi" :class="fx.state==='manual' ? 'on' : ''" x-show="fxCount('manual')" @click="fx.state = fx.state==='manual' ? '' : 'manual'"><b x-text="fxCount('manual')"></b><span>fallite per la licenza</span><small>il produttore non consegna il file</small></button>
               <button class="plug-kpi" :class="fx.state==='nolicense' ? 'on' : ''" x-show="fxCount('nolicense')" @click="fx.state = fx.state==='nolicense' ? '' : 'nolicense'"><b x-text="fxCount('nolicense')"></b><span>senza licenza</span><small>non vengono riprovate</small></button>
             </div>
-            <!-- porta all'ultima del parco (solo WordPress: lo zip si prende da un sito WP) -->
-            <div class="card" style="margin-top:12px" x-show="fx.cms==='wp' && fx.loaded && (fxAlignCandidates.length || fxAl.open)">
+            <!-- porta all'ultima del parco: lo zip si prende dal sito con la versione piu' alta (Joomla: 2.60.0) -->
+            <div class="card" style="margin-top:12px" x-show="fx.loaded && (fxAlignCandidates.length || fxAl.open)">
               <div class="row" style="flex-wrap:wrap;gap:10px;align-items:center">
                 <div style="flex:1;min-width:260px"><b>Porta all'ultima del parco</b>
-                  <div class="small mut">Per i plugin e i temi rimasti indietro senza un aggiornamento proposto (licenza scaduta, canale privato): Sentinel prende lo zip della versione più alta da un tuo sito, lo mette in Pacchetti e lo installa sugli altri. Quelli bloccati restano dove sono.</div></div>
+                  <div class="small mut" x-show="fx.cms==='wp'">Per i plugin e i temi rimasti indietro senza un aggiornamento proposto (licenza scaduta, canale privato): Sentinel prende lo zip della versione più alta da un tuo sito, lo mette in Pacchetti e lo installa sugli altri. Quelli bloccati restano dove sono.</div>
+                  <div class="small mut" x-show="fx.cms==='joomla'">Per le estensioni rimaste indietro senza un aggiornamento proposto (licenza scaduta, canale privato): Sentinel fa ricostruire lo zip della versione più alta a un tuo sito, lo mette in Pacchetti e lo installa sugli altri. Di un pacchetto (pkg_) arriva il pacchetto intero, che aggiorna tutte le sue estensioni. Quelle bloccate restano dove sono. Serve il connettore 1.45.0 sul sito da cui si prende.</div></div>
                 <button class="btn" x-show="!fxAl.open" @click="fxAlignOpen()"><span x-text="fxAlignCandidates.length"></span>&nbsp;<span x-text="pl(fxAlignCandidates.length, 'prodotto', 'prodotti')"></span>…</button>
                 <button class="btn ghost" x-show="fxAl.open && !fxAl.running" @click="fxAl.open=false; fxAl.done && loadFleetExt()">Chiudi</button>
               </div>
@@ -2028,10 +2029,10 @@
                 </div>
                 <div class="card" style="margin-top:16px">
                   <h3>Pacchetti per plugin e temi a licenza</h3>
-                  <div class="small mut" style="margin-bottom:10px">Per i prodotti che un sito non riesce a scaricare dal produttore (es. Elementor Pro con licenza non attiva su quel dominio): carica qui lo zip e Sentinel lo installa sopra la versione presente, sui siti che ne hanno una più vecchia. Caricarne uno nuovo sostituisce il precedente.</div>
+                  <div class="small mut" style="margin-bottom:10px">Per i prodotti che un sito non riesce a scaricare dal produttore (es. Elementor Pro con licenza non attiva su quel dominio): carica qui lo zip e Sentinel lo installa sopra la versione presente, sui siti che ne hanno una più vecchia. Caricarne uno nuovo sostituisce il precedente. Vale anche per gli zip delle estensioni Joomla.</div>
                   <template x-for="p in pkg.list" :key="'pk'+p.id">
                     <div class="row" style="padding:10px 0;border-bottom:1px solid var(--bd);flex-wrap:wrap">
-                      <span class="cms wp" x-text="p.kind==='theme' ? 'TEMA' : 'PLUGIN'"></span>
+                      <span class="cms" :class="p.cms==='joomla' ? 'joomla' : 'wp'" x-text="p.cms==='joomla' ? 'JOOMLA' : (p.kind==='theme' ? 'TEMA' : 'PLUGIN')"></span>
                       <div style="flex:1;min-width:160px">
                         <div><b x-text="p.name" translate="no"></b> <span class="mono small" x-text="p.version"></span></div>
                         <div class="small mut"><span class="mono" x-text="p.slug" translate="no"></span> · <span x-text="fmtSize(p.size)"></span> · <span x-text="fmtDate(p.uploaded_at)"></span></div>
