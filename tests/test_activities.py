@@ -182,5 +182,18 @@ class ActivityTests(unittest.IsolatedAsyncioTestCase):
             await rplugins.align({"items": []})
 
 
+class BarStyleTests(unittest.TestCase):
+    def test_bar_does_not_restyle_the_row_buttons(self):
+        # 2.62.1: la barra usava la classe .acts, che e' gia' quella dei pulsanti in fondo alle
+        # righe delle tabelle: finivano fissi in basso a destra in ogni elenco
+        import os
+        import re
+        css = open(os.path.join(os.path.dirname(__file__), "..", "api", "static", "sentinel", "sentinel.css"), encoding="utf-8").read()
+        css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+        fixed = [sel for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css) if "position: fixed" in body or "position:fixed" in body]
+        self.assertFalse([s for s in fixed if re.search(r"\.acts(?![\w-])", s)])
+        self.assertTrue(any(".actbar" in s for s in fixed))
+
+
 if __name__ == "__main__":
     unittest.main()

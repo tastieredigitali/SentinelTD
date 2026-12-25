@@ -2798,32 +2798,32 @@
 </template>
 
 <!-- barra delle attivita' in corso (2.62.0): in ogni pagina, in basso a destra -->
-<div class="acts" x-show="token && acts.list.length" x-cloak>
-  <button class="acts-pill" x-show="!acts.open" @click="actOpen(true)" title="Mostra le attività">
+<div class="actbar" x-show="token && acts.list.length" x-cloak>
+  <button class="actbar-pill" x-show="!acts.open" @click="actOpen(true)" title="Mostra le attività">
     <span class="spinner" x-show="actLive.length"></span><span class="t-ok" x-show="!actLive.length">✓</span>
     <b><span x-text="actLive.length || acts.list.length"></span> <span x-text="pl(actLive.length || acts.list.length, 'attività', 'attività')"></span></b>
-    <span class="acts-pill-bar" x-show="actLive.length"><span class="bar"><span class="bar-fill" :style="'width:' + Math.round(actSum.done / Math.max(1, actSum.total) * 100) + '%'"></span></span></span>
+    <span class="actbar-pill-bar" x-show="actLive.length"><span class="bar"><span class="bar-fill" :style="'width:' + Math.round(actSum.done / Math.max(1, actSum.total) * 100) + '%'"></span></span></span>
     <span class="small" x-show="actLive.length"><span x-text="actSum.done"></span> <span>di</span> <span x-text="actSum.total"></span></span>
     <span class="mut">▴</span>
   </button>
-  <div class="acts-card" x-show="acts.open">
-    <div class="acts-head" @click="actOpen(false)" title="Riduci">
+  <div class="actbar-card" x-show="acts.open">
+    <div class="actbar-head" @click="actOpen(false)" title="Riduci">
       <span class="spinner" x-show="actLive.length"></span>
       <b x-show="actLive.length"><span>Attività in corso</span> · <span x-text="actLive.length"></span></b>
       <b x-show="!actLive.length">Attività concluse</b>
-      <span class="sp"></span><button class="acts-clear" x-show="acts.list.some(a => a.finished)" @click.stop="actClear()" title="Toglie dalla barra le attività concluse">Togli le concluse</button><span class="mut">▾</span>
+      <span class="sp"></span><button class="actbar-clear" x-show="acts.list.some(a => a.finished)" @click.stop="actClear()" title="Toglie dalla barra le attività concluse">Togli le concluse</button><span class="mut">▾</span>
     </div>
-    <div class="acts-list">
+    <div class="actbar-list">
       <template x-for="a in acts.list" :key="a.job">
-        <div class="acts-item" :class="acts.detail === a.job ? 'open' : ''">
-          <div class="acts-row" @click="actToggle(a)" title="Mostra il dettaglio">
-            <div class="acts-title"><span class="t-ok" x-show="a.finished && !a.failed">✓</span><span class="t-warn" x-show="a.finished && a.failed">!</span>
+        <div class="actbar-item" :class="acts.detail === a.job ? 'open' : ''">
+          <div class="actbar-row" @click="actToggle(a)" title="Mostra il dettaglio">
+            <div class="actbar-title"><span class="t-ok" x-show="a.finished && !a.failed">✓</span><span class="t-warn" x-show="a.finished && a.failed">!</span>
               <b><span x-text="actLabel(a)"></span> <span x-text="actName(a)" translate="no"></span></b>
-              <span class="acts-count" x-show="!a.finished"><span x-text="a.done"></span> <span>di</span> <span x-text="a.total"></span></span>
-              <button class="acts-x" @click.stop="actDismiss(a)" :title="a.finished ? 'Togli dalla barra' : 'Togli dalla barra: il lavoro continua'">✕</button>
+              <span class="actbar-count" x-show="!a.finished"><span x-text="a.done"></span> <span>di</span> <span x-text="a.total"></span></span>
+              <button class="actbar-x" @click.stop="actDismiss(a)" :title="a.finished ? 'Togli dalla barra' : 'Togli dalla barra: il lavoro continua'">✕</button>
             </div>
             <div class="bar" x-show="!a.finished"><div class="bar-fill" :style="'width:' + Math.round(a.done / Math.max(1, a.total) * 100) + '%'"></div></div>
-            <div class="acts-sub">
+            <div class="actbar-sub">
               <span x-show="!a.finished && a.current" x-text="a.current" translate="no"></span>
               <span x-show="!a.finished && !a.current && a.waiting">in coda</span>
               <span x-show="a.finished">conclusa</span>
@@ -2832,9 +2832,9 @@
             </div>
           </div>
           <template x-if="acts.detail === a.job">
-          <div class="acts-detail">
+          <div class="actbar-detail">
             <template x-for="(o,i) in acts.rows" :key="a.job + i">
-              <div class="acts-site"><span class="dot" :class="o.state === 'done' ? (o.ok ? 'ok' : 'err') : (o.state === 'running' ? 'warn' : 'mut')"></span>
+              <div class="actbar-site"><span class="dot" :class="o.state === 'done' ? (o.ok ? 'ok' : 'err') : (o.state === 'running' ? 'warn' : 'mut')"></span>
                 <b x-text="o.site_name" translate="no"></b> <span :class="o.state === 'done' && !o.ok ? 't-err' : 'mut'" x-text="actRowText(o, a.op)"></span></div>
             </template>
             <div class="small mut" x-show="!acts.rows.length">…</div>

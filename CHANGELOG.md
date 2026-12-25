@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.62.1 — I pulsanti delle righe tornano al loro posto
+
+### Fixed
+- **Con la 2.62.0 i pulsanti in fondo alle righe (Check, Aggiorna, Apri…) finivano fissi in
+  basso a destra della pagina**, uno sopra l'altro, in tutti gli elenchi. La barra delle attività
+  usava lo stesso nome di stile dei pulsanti delle righe. Ora ha un nome suo e i pulsanti sono di
+  nuovo nella loro riga.
+
 ## 2.62.0 — Barra delle attività: si vede cosa sta facendo, e continua a browser chiuso
 
 ### Added
