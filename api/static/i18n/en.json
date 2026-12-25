@@ -2915,5 +2915,11 @@
   "Siti con prodotti non all'ultima del parco": "Sites with products not at the fleet's highest",
   "Prodotti non all'ultima del parco": "Products not at the fleet's highest",
   "Prodotti a una versione più bassa di quella di un altro tuo sito, che il CMS non propone di aggiornare. Esclusi i bloccati e i \"senza licenza\".": "Products at a lower version than on another of your sites, with no update offered by the CMS. Locked and \"no license\" ones are excluded.",
-  "estensioni insieme": "extensions together"
+  "estensioni insieme": "extensions together",
+  "Un sito alla volta. Tieni aperta questa scheda del browser finché non finisce: chiudendola i siti rimasti non vengono toccati.": "One site at a time. Keep this browser tab open until it finishes: if you close it, the remaining sites are left untouched.",
+  "Rimozione conclusa: {0} riuscita, {1} fallita": "Removal finished: {0} succeeded, {1} failed",
+  "Rimozione conclusa: {0} riuscita, {1} fallite": "Removal finished: {0} succeeded, {1} failed",
+  "Rimozione conclusa: {0} riuscite, {1} fallita": "Removal finished: {0} succeeded, {1} failed",
+  "Rimozione conclusa: {0} riuscite, {1} fallite": "Removal finished: {0} succeeded, {1} failed",
+  "rimosso": "removed"
 }

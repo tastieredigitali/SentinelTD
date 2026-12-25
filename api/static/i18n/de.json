@@ -945,7 +945,7 @@
   "rimanenti": "verbleibend",
   "Rimozione in corso.": "Wird entfernt .",
   "Rimozione in corso…": "Wird entfernt …",
-  "rimozione in corso…": "wird entfernt …",
+  "rimozione in corso…": "wird entfernt…",
   "Rimuovere questa passkey?": "Diesen Passkey entfernen?",
   "rimuovere questa passkey?": "diesen Passkey entfernen?",
   "Rimuovi": "Entfernen",
@@ -2915,5 +2915,11 @@
   "Siti con prodotti non all'ultima del parco": "Websites mit Produkten, die nicht auf dem höchsten Stand des Bestands sind",
   "Prodotti non all'ultima del parco": "Produkte nicht auf dem höchsten Stand des Bestands",
   "Prodotti a una versione più bassa di quella di un altro tuo sito, che il CMS non propone di aggiornare. Esclusi i bloccati e i \"senza licenza\".": "Produkte mit einer niedrigeren Version als auf einer anderen deiner Websites, für die das CMS kein Update anbietet. Gesperrte und „ohne Lizenz“ sind ausgenommen.",
-  "estensioni insieme": "Erweiterungen zusammen"
+  "estensioni insieme": "Erweiterungen zusammen",
+  "Un sito alla volta. Tieni aperta questa scheda del browser finché non finisce: chiudendola i siti rimasti non vengono toccati.": "Eine Website nach der anderen. Lass diesen Browser-Tab geöffnet, bis es fertig ist: Wenn du ihn schließt, bleiben die übrigen Websites unberührt.",
+  "Rimozione conclusa: {0} riuscita, {1} fallita": "Entfernen abgeschlossen: {0} erfolgreich, {1} fehlgeschlagen",
+  "Rimozione conclusa: {0} riuscita, {1} fallite": "Entfernen abgeschlossen: {0} erfolgreich, {1} fehlgeschlagen",
+  "Rimozione conclusa: {0} riuscite, {1} fallita": "Entfernen abgeschlossen: {0} erfolgreich, {1} fehlgeschlagen",
+  "Rimozione conclusa: {0} riuscite, {1} fallite": "Entfernen abgeschlossen: {0} erfolgreich, {1} fehlgeschlagen",
+  "rimosso": "entfernt"
 }

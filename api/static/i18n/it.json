@@ -2915,5 +2915,11 @@
   "Siti con prodotti non all'ultima del parco": "Siti con prodotti non all'ultima del parco",
   "Prodotti non all'ultima del parco": "Prodotti non all'ultima del parco",
   "Prodotti a una versione più bassa di quella di un altro tuo sito, che il CMS non propone di aggiornare. Esclusi i bloccati e i \"senza licenza\".": "Prodotti a una versione più bassa di quella di un altro tuo sito, che il CMS non propone di aggiornare. Esclusi i bloccati e i \"senza licenza\".",
-  "estensioni insieme": "estensioni insieme"
+  "estensioni insieme": "estensioni insieme",
+  "Un sito alla volta. Tieni aperta questa scheda del browser finché non finisce: chiudendola i siti rimasti non vengono toccati.": "Un sito alla volta. Tieni aperta questa scheda del browser finché non finisce: chiudendola i siti rimasti non vengono toccati.",
+  "Rimozione conclusa: {0} riuscita, {1} fallita": "Rimozione conclusa: {0} riuscita, {1} fallita",
+  "Rimozione conclusa: {0} riuscita, {1} fallite": "Rimozione conclusa: {0} riuscita, {1} fallite",
+  "Rimozione conclusa: {0} riuscite, {1} fallita": "Rimozione conclusa: {0} riuscite, {1} fallita",
+  "Rimozione conclusa: {0} riuscite, {1} fallite": "Rimozione conclusa: {0} riuscite, {1} fallite",
+  "rimosso": "rimosso"
 }

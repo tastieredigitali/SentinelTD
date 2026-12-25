@@ -35,7 +35,7 @@ function sentinel() {
     selMode: false, selIds: [],
     drawer: null,      // 'site' | 'install' | 'tags' | null
     form: {}, formErr: '', confirm: null,
-    inst: { mode: 'install', cms: 'wp', kind: 'plugin', activate: true, file: null, q: '', results: [], searched: false, rmItems: [], sel: [], busy: false, out: [], openKeys: [], job: '', progress: null, delOld: false },
+    inst: { mode: 'install', cms: 'wp', kind: 'plugin', activate: true, file: null, q: '', results: [], searched: false, rmItems: [], sel: [], busy: false, out: [], openKeys: [], job: '', progress: null, rm: null, delOld: false },
     tagsForm: { add: '', remove: '' },
     account: { username: '', oldPw: '', newPw: '', msg: '', err: '' },
     notif: { events: [], cur: null, edit: null, preview: null, msg: '', err: '', busy: false, tab: 'email', previewTab: 'email', source: false },
@@ -868,7 +868,7 @@ function sentinel() {
     get allTags() { const set = new Set(); this.sites.forEach(s => this.siteTags(s).forEach(t => set.add(t))); return [...set].sort(); },
 
     // ---------- install / remove ----------
-    openInstall(mode = 'install') { this.inst = { ...this.inst, mode, delOld: false, file: null, q: '', results: [], searched: false, rmItems: [], sel: [], out: [], openKeys: [], siteFilter: '', drag: false }; this.drawer = 'install'; },
+    openInstall(mode = 'install') { this.inst = { ...this.inst, mode, delOld: false, file: null, q: '', results: [], searched: false, rmItems: [], sel: [], out: [], rm: null, openKeys: [], siteFilter: '', drag: false }; this.drawer = 'install'; },
     instSites() {
       const base = this.sites.filter(s => s.cms === this.inst.cms && s.enabled);
       if (this.inst.mode === 'install') return base;
@@ -909,11 +909,11 @@ function sentinel() {
     // ---- operazioni in blocco: comandi del flusso guidato ----
     instSetMode(m) {
       if (this.inst.mode === m) return;
-      Object.assign(this.inst, { mode: m, delOld: false, sel: [], out: [], rmItems: [], results: [], searched: false, q: '', siteFilter: '', file: null, openKeys: [] });
+      Object.assign(this.inst, { mode: m, delOld: false, sel: [], out: [], rm: null, rmItems: [], results: [], searched: false, q: '', siteFilter: '', file: null, openKeys: [] });
     },
     instSetCms(c) {
       if (this.inst.cms === c) return;
-      Object.assign(this.inst, { cms: c, kind: 'plugin', activate: true, sel: [], out: [], rmItems: [], results: [], searched: false, siteFilter: '', openKeys: [] });
+      Object.assign(this.inst, { cms: c, kind: 'plugin', activate: true, sel: [], out: [], rm: null, rmItems: [], results: [], searched: false, siteFilter: '', openKeys: [] });
       if (this.inst.mode !== 'install' && this.inst.q.trim()) this.instSearch();
     },
     // plugin: attivi dopo l'installazione di base; tema: no, attivarlo cambia il tema dei siti
@@ -987,8 +987,9 @@ function sentinel() {
     instRowText(o) {
       if (o.state === 'queued') return 'in coda';
       if (o.state === 'waiting') return 'in attesa: sullo stesso server sta lavorando un altro sito';
-      if (o.state === 'running') return 'installazione in corso…';
+      if (o.state === 'running') return o.rm ? 'rimozione in corso…' : 'installazione in corso…';
       if (o.state === 'retry') return 'nuovo tentativo tra un minuto · ' + (o.error || '');
+      if (o.ok && (o.removed || o.deactivated) && !o.message) return o.removed ? 'rimosso' : 'disattivato';   // prima diceva "installato" anche per le rimozioni
       return o.message || o.error || (o.ok ? ('installato' + (o.new ? ' · ' + o.new : '')) : 'errore');
     },
     async pollInstall(job) {
@@ -1053,10 +1054,32 @@ function sentinel() {
       const ids = this.inst.sel.length ? this.inst.sel.filter(id => have.includes(id)) : have;
       if (!ids.length) { this.say('Nessuno dei siti selezionati ha le estensioni scelte'); return; }
       if (!confirm(`Rimuovere ${this.inst.rmItems.length} estensioni da ${ids.length} siti?`)) return;
-      this.inst.busy = true; this.inst.out = [];
+      // Un sito alla volta, una richiesta per sito (2.61.3): prima era una richiesta sola per tutti,
+      // muta fino alla fine e a rischio di essere chiusa dal proxy con tanti siti.
+      // shortcut: gira nel browser, chiudendo la scheda i siti rimasti non vengono toccati;
+      // se serve che continui da solo va spostata in un job del worker come l'installazione.
+      const items = this.inst.rmItems.map(i => ({ type: i.type, slug: i.slug })), cms = this.inst.cms;
+      const name = id => (this.sites.find(x => x.id === id) || {}).name || ('#' + id);
+      this.inst.busy = true; this.inst.progress = null;
+      this.inst.out = ids.map(id => ({ site_id: id, site_name: name(id), state: 'queued', rm: true }));
+      this.inst.rm = { done: 0, total: ids.length };
+      // l'esito sta in fondo al pannello: va portato in vista, soprattutto da telefono
+      if (this.$nextTick) this.$nextTick(() => { const el = document.querySelector('.bk-out'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
       try {
-        const r = await this.api('/api/install/remove', { method: 'POST', body: JSON.stringify({ cms: this.inst.cms, items: this.inst.rmItems.map(i => ({ type: i.type, slug: i.slug })), site_ids: ids }) });
-        const d = await r.json().catch(() => ({})); this.inst.out = d.results || d.items || [{ ok: r.ok, message: d.detail || (r.ok ? 'ok' : 'errore') }];
+        for (const id of ids) {
+          const at = () => this.inst.out.findIndex(o => o.site_id === id && o.state);
+          this.inst.out[at()].state = 'running';
+          let rows;
+          try {
+            const r = await this.api('/api/install/remove', { method: 'POST', body: JSON.stringify({ cms, items, site_ids: [id] }) });
+            const d = await r.json().catch(() => ({}));
+            rows = (d.results && d.results.length) ? d.results : [{ site_id: id, site_name: name(id), ok: false, error: d.detail || ('HTTP ' + r.status) }];
+          } catch (e) { rows = [{ site_id: id, site_name: name(id), ok: false, error: 'errore di rete: ' + (e && e.message || e) }]; }
+          this.inst.out.splice(at(), 1, ...rows);
+          this.inst.rm.done++;
+        }
+        const ok = this.instOutCount('ok'), ko = this.instOutCount('err');
+        this.say(`Rimozione conclusa: ${ok} ${this.pl(ok, 'riuscita', 'riuscite')}, ${ko} ${this.pl(ko, 'fallita', 'fallite')}`, 6000);
         await this.load(true);
       } finally { this.inst.busy = false; }
     },

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.61.3 — Rimozione in blocco con l'avanzamento
+
+### Changed
+- **Installa/Rimuovi → Rimuovi: si vede a che punto è.** Prima il pannello mandava una richiesta
+  sola per tutti i siti e restava muto finché l'ultimo non aveva finito (con 20 siti anche
+  parecchi minuti, e col rischio che il proxy chiudesse la richiesta a metà). Ora lavora un sito
+  alla volta: l'elenco dei siti compare subito con "in coda", "rimozione in corso…" e l'esito di
+  ognuno appena arriva, più la barra e "N di M completati". Un sito che non risponde non ferma gli
+  altri. La scheda del browser va tenuta aperta finché non finisce: chiudendola, i siti rimasti
+  non vengono toccati.
+
+### Fixed
+- Nell'esito di una rimozione riuscita c'era scritto "installato": ora "rimosso" (o "disattivato").
+
 ## 2.61.2 — Estensioni: una riga per prodotto e sito
 
 ### Fixed

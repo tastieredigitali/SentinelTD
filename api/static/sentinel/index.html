@@ -2762,11 +2762,13 @@
             <span class="sp"></span>
             <span class="badge ok" x-show="instOutCount('ok')" x-text="instOutCount('ok')+' '+pl(instOutCount('ok'),'riuscito','riusciti')"></span>
             <span class="badge err" x-show="instOutCount('err')" x-text="instOutCount('err')+' '+pl(instOutCount('err'),'fallito','falliti')"></span>
-            <span class="badge" x-show="instOutCount('skip') && !inst.progress" x-text="instOutCount('skip')+' '+pl(instOutCount('skip'),'saltato','saltati')"></span>
+            <span class="badge" x-show="instOutCount('skip') && !inst.progress && !(inst.rm && inst.rm.done < inst.rm.total)" x-text="instOutCount('skip')+' '+pl(instOutCount('skip'),'saltato','saltati')"></span>
             <span class="badge warn" x-show="inst.progress && !inst.progress.finished" x-text="inst.progress ? (inst.progress.done + ' di ' + inst.progress.total + ' completati') : ''"></span>
             <span class="badge warn" x-show="inst.progress && inst.progress.retrying" x-text="inst.progress ? (inst.progress.retrying + ' ' + pl(inst.progress.retrying, 'in nuovo tentativo', 'in nuovo tentativo')) : ''"></span>
+            <span class="badge warn" x-show="inst.rm && inst.rm.done < inst.rm.total" x-text="inst.rm ? (inst.rm.done + ' di ' + inst.rm.total + ' completati') : ''"></span>
           </div>
           <div class="small mut" style="margin:-4px 0 10px" x-show="inst.progress && !inst.progress.finished">L'installazione continua anche se cambi pagina o chiudi il browser.</div>
+          <div x-show="inst.rm && inst.rm.done < inst.rm.total" style="margin:-4px 0 10px"><div class="bar"><div class="bar-fill" :style="inst.rm ? 'width:' + Math.round(inst.rm.done / Math.max(1, inst.rm.total) * 100) + '%' : ''"></div></div><div class="small mut" style="margin-top:6px">Un sito alla volta. Tieni aperta questa scheda del browser finché non finisce: chiudendola i siti rimasti non vengono toccati.</div></div>
           <div class="bk-out">
             <template x-for="(o,i) in inst.out" :key="i">
               <div class="bk-out-row" :class="(o.skipped || (o.state && o.state !== 'done')) ? 'skip' : (o.ok ? 'ok' : 'err')">

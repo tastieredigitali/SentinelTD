@@ -7,7 +7,7 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../api/static/sentinel/app.js'), 'utf8');
 function app() {
   const context = { localStorage: { getItem: () => null }, document: { hidden: false, addEventListener: () => {} },
-    window: { addEventListener: () => {}, scrollTo: () => {} }, setInterval: () => {}, setTimeout, clearTimeout, console };
+    window: { addEventListener: () => {}, scrollTo: () => {} }, setInterval: () => {}, setTimeout, clearTimeout, console, confirm: () => true };
   vm.createContext(context); vm.runInContext(source, context);
   const a = context.sentinel(); a.token = 'qa';
   return a;
@@ -120,4 +120,25 @@ test('Estensioni: una riga per prodotto e sito, col nome del pacchetto (2.61.2)'
   assert.equal(a.fxFiltered.find(r => r.site_id === 1).parts.length, 3);   // anche com_tdforms, trovato dal nome del pacchetto
   a.fx.q = ''; a.fx.cms = 'wp';
   assert.equal(a.fxFiltered.length, 1); assert.equal(a.fxFiltered[0].parts, undefined);
+});
+
+test('Rimozione in blocco: un sito alla volta, con avanzamento (2.61.3)', async () => {
+  const a = app();
+  a.sites = [{ id: 1, name: 'Uno', cms: 'joomla', enabled: true }, { id: 2, name: 'Due', cms: 'joomla', enabled: true }, { id: 3, name: 'Tre', cms: 'joomla', enabled: true }];
+  a.inst.cms = 'joomla'; a.inst.mode = 'remove'; a.inst.sel = [];
+  a.inst.rmItems = [{ type: 'package', slug: 'pkg_x', name: 'X', site_ids: [1, 2, 3] }];
+  const calls = [], seen = [];
+  a.say = () => {}; a.load = async () => {};
+  a.api = async (url, opt) => {
+    const b = JSON.parse(opt.body); calls.push(b.site_ids.join(','));
+    // quello che si vede mentre il sito lavora
+    seen.push(a.inst.rm.done + '/' + a.inst.rm.total + ' ' + a.inst.out.map(o => o.state || (o.ok ? 'ok' : 'err')).join(','));
+    if (b.site_ids[0] === 2) throw new Error('giù');
+    return { ok: true, status: 200, json: async () => ({ results: [{ site_id: b.site_ids[0], site_name: 'S', ok: true, removed: true }] }) };
+  };
+  await a.runRemove();
+  assert.equal(calls.join(' '), '1 2 3');                      // una richiesta per sito, in ordine
+  assert.equal(seen.join(' | '), '0/3 running,queued,queued | 1/3 ok,running,queued | 2/3 ok,err,running');
+  assert.equal(a.inst.rm.done, 3); assert.equal(a.inst.busy, false);
+  assert.equal(a.instOutCount('ok'), 2); assert.equal(a.instOutCount('err'), 1);   // il sito giù non ferma gli altri
 });
