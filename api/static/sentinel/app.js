@@ -342,12 +342,26 @@ function sentinel() {
     },
 
     // ---------- data ----------
+    // prodotti non all'ultima versione del parco: quanti per sito, per Dashboard, cartelle ed elenco
+    behind: { total: 0, sites: {}, products: [], more: 0 },
+    async loadBehind() {
+      try { const r = await this.api('/api/plugins/behind'); if (r.ok) this.behind = await r.json(); } catch (e) { }
+    },
+    behindOf(s) { return (this.behind.sites || {})[s.id] || 0; },
+    // dalla Dashboard e dalle etichette: Estensioni gia' filtrata su "non all'ultima del parco"
+    openBehind() {
+      const p = (this.behind.products || [])[0];
+      if (p) this.fx.cms = p.cms;
+      this.fx.state = 'behind';
+      this.go('extensions');
+    },
     async load(silent = false) {
       if (!silent) this.loading = true;
       if (this.token && !this.meta.version) this.loadMeta();
       try {
         const r = await this.api('/api/sites');
         if (r.ok) this.sites = await r.json();
+        this.loadBehind();
         // numero dei domini con DNS cambiati accanto a "Gestione domini" nel menu
         if (!silent && !['clients', 'domains'].includes(this.route.page)) this.api('/api/clients').then(x => x.ok ? x.json() : null).then(d => { if (d) this.cli.list = d; }).catch(() => {});
         if (!silent) await this._onRoute();
@@ -455,7 +469,7 @@ function sentinel() {
     get fxFiltered() {
       const f = this.fx, q = (f.q || '').trim().toLowerCase(), v = (f.ver || '').trim();
       return this.fx.rows.filter(r => (!f.type || r.type === f.type) && (!f.cms || r.cms === f.cms)
-        && (!f.state || (f.state === 'update' ? (r.update && !r.locked && !r.nolicense) : f.state === 'behind' ? r.behind : f.state === 'current' ? (!r.update && !r.behind) : f.state === 'failed' ? r.failed : f.state === 'locked' ? r.locked : f.state === 'nolicense' ? r.nolicense : f.state === 'manual' ? (r.manual && !r.nolicense) : true))
+        && (!f.state || (f.state === 'update' ? (r.update && !r.locked && !r.nolicense) : f.state === 'behind' ? this.fxTodo(r) : f.state === 'current' ? (!r.update && !r.behind) : f.state === 'failed' ? r.failed : f.state === 'locked' ? r.locked : f.state === 'nolicense' ? r.nolicense : f.state === 'manual' ? (r.manual && !r.nolicense) : true))
         && (!v || (r.current || '').startsWith(v))
         && (!q || r.name.toLowerCase().includes(q) || r.slug.toLowerCase().includes(q) || r.site.toLowerCase().includes(q)));
     },
@@ -510,7 +524,10 @@ function sentinel() {
         }
       } finally { this.fxAl.running = false; this.fxAl.done = true; }
     },
-    fxCount(st) { return this.fx.rows.filter(r => r.cms === this.fx.cms && (st === 'update' ? (r.update && !r.locked && !r.nolicense) : st === 'behind' ? r.behind : st === 'failed' ? r.failed : st === 'manual' ? (r.manual && !r.nolicense) : st === 'nolicense' ? r.nolicense : 0)).length; },
+    // "non all'ultima del parco" da sistemare: senza aggiornamento proposto (quello lo fa il giro),
+    // non bloccata e non "senza licenza". Lo stesso conto di Dashboard, cartelle ed elenco siti.
+    fxTodo(r) { return !!(r.behind && !r.update && !r.locked && !r.nolicense); },
+    fxCount(st) { return this.fx.rows.filter(r => r.cms === this.fx.cms && (st === 'update' ? (r.update && !r.locked && !r.nolicense) : st === 'behind' ? this.fxTodo(r) : st === 'failed' ? r.failed : st === 'manual' ? (r.manual && !r.nolicense) : st === 'nolicense' ? r.nolicense : 0)).length; },
     // "senza licenza": vale per il prodotto su tutto il parco (stesso CMS); Sentinel non lo riprova
     // finche' non togli il segno o non carichi in Pacchetti uno zip piu' nuovo
     async fxNoLic(r, on) {
@@ -659,7 +676,7 @@ function sentinel() {
       });
     },
     get noFolder() { return this.sites.filter(s => this.siteTags(s).length === 0); },
-    _stats(arr) { return { count: arr.length, upd: arr.filter(s => this.hasUpd(s)).length, off: arr.filter(s => this.isOff(s)).length, dns: arr.filter(s => this.isDnsIssue(s)).length, checking: arr.filter(s => this.isCheckPending(s)).length, slow: arr.filter(s => this.isSlow(s)).length }; },
+    _stats(arr) { return { count: arr.length, upd: arr.filter(s => this.hasUpd(s)).length, behind: arr.filter(s => this.behindOf(s)).length, off: arr.filter(s => this.isOff(s)).length, dns: arr.filter(s => this.isDnsIssue(s)).length, checking: arr.filter(s => this.isCheckPending(s)).length, slow: arr.filter(s => this.isSlow(s)).length }; },
     // siti con la verifica da confermare (banner in alto): elenco aperto con un click
     get checkingSites() { return this.sites.filter(s => this.isCheckPending(s)).sort((a, b) => (a.name || '').localeCompare(b.name || '')); },
     get totStats() { return { ...this._stats(this.sites), auto: this.sites.filter(s => s.auto_update).length, wp: this.sites.filter(s => s.cms === 'wp').length, joomla: this.sites.filter(s => s.cms === 'joomla').length }; },
@@ -678,6 +695,7 @@ function sentinel() {
       const q = this.q.trim().toLowerCase();
       if (q) arr = arr.filter(s => (s.name || '').toLowerCase().includes(q) || (s.url || '').toLowerCase().includes(q) || (s.tags || '').toLowerCase().includes(q));
       if (this.flt === 'upd') arr = arr.filter(s => this.hasUpd(s));
+      if (this.flt === 'behind') arr = arr.filter(s => this.behindOf(s));
       else if (this.flt === 'off') arr = arr.filter(s => this.isOff(s));
       else if (this.flt === 'wp' || this.flt === 'joomla') arr = arr.filter(s => s.cms === this.flt);
       const k = this.sortKey, d = this.sortDir;
@@ -3011,6 +3029,14 @@ function sentinel() {
       // ancora fallito (prima veniva dallo storico e restava li' una settimana anche se risolto)
       const lab = { core_files: 'File del core modificati', offline: 'Offline', space: 'Spazio quasi esaurito', failed: 'Aggiornamenti falliti', logs: 'Log grandi', php: 'PHP fuori supporto', domain: 'Dominio scaduto', dns: 'Verifica DNS non riuscita', check: 'Verifica da confermare' };
       if (this.sec.summary && (this.sec.summary.critical || this.sec.summary.exploited)) out.push({ kind: 'err', text: ((window.I18n && I18n.t) ? I18n.t('{0} vulnerabilità critiche, {1} sfruttate attivamente') : '{0} vulnerabilità critiche, {1} sfruttate attivamente').replace('{0}', this.sec.summary.critical).replace('{1}', this.sec.summary.exploited), link: 'security' });
+      if (this.behind.total) {
+        const t = (x) => (window.I18n && I18n.t) ? I18n.t(x) : x;
+        const p = this.behind.products[0], n = Object.keys(this.behind.sites).length;
+        let text = t(this.behind.total === 1 ? '1 prodotto non all\'ultima del parco' : '{0} prodotti non all\'ultima del parco').replace('{0}', this.behind.total);
+        if (p) text += ' (' + t(p.sites === 1 ? '{0} su 1 sito' : '{0} su {1} siti').replace('{0}', p.name).replace('{1}', p.sites)
+          + (this.behind.more + this.behind.products.length > 1 ? ', ' + t(this.behind.more + this.behind.products.length - 1 === 1 ? '1 altro' : 'altri {0}').replace('{0}', this.behind.more + this.behind.products.length - 1) : '') + ')';
+        out.push({ kind: 'vio', text, link: 'extensions', linkText: 'Estensioni', act: () => this.openBehind() });
+      }
       for (const p of this.problems) {
         const site = this.sites.find(s => s.id === p.site_id);
         if (!site || !site.enabled) continue;

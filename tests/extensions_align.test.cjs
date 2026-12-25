@@ -58,3 +58,26 @@ test('Joomla: preso il pacchetto, le altre sue estensioni in elenco non si ripre
   assert.equal(by.solo.state, 'err'); assert.match(by.solo.msg, /1\.45\.0/);
   assert.equal(a.fxAl.done, true);
 });
+
+test('non all\'ultima del parco: stesso conto in Estensioni, Dashboard, cartelle ed elenco siti', () => {
+  const a = app();
+  a.fx.cms = 'joomla';
+  a.fx.rows = [row({}), row({ site_id: 2 }), row({ slug: 'bloccato', locked: true }), row({ slug: 'senzalicenza', nolicense: true, update: true }),
+    row({ slug: 'proposto', update: true }), row({ slug: 'a-posto', behind: false })];
+  assert.equal(a.fxCount('behind'), 2);                       // fuori bloccati, senza licenza e quelli che aggiorna il giro
+  a.fx.state = 'behind';
+  assert.equal(a.fxRows.length, 2);
+  a.sites = [{ id: 1, name: 'Uno', enabled: true, tags: 'Clienti', cms: 'joomla' }, { id: 2, name: 'Due', enabled: true, tags: 'Clienti', cms: 'joomla' },
+    { id: 3, name: 'Tre', enabled: true, tags: 'Altri', cms: 'wp' }];
+  a.behind = { total: 23, sites: { 1: 20, 2: 3 }, products: [{ cms: 'joomla', name: 'com_tdseo', sites: 6 }, { cms: 'joomla', name: 'TD Popup', sites: 2 }], more: 3 };
+  assert.equal(a.totStats.behind, 2);                         // siti con qualcosa indietro
+  assert.equal(a.behindOf(a.sites[0]), 20); assert.equal(a.behindOf(a.sites[2]), 0);
+  const line = a.attentionAll.find(x => x.kind === 'vio');
+  assert.equal(line.text, "23 prodotti non all'ultima del parco (com_tdseo su 6 siti, altri 4)");
+  a.flt = 'behind';
+  let hash = ''; a.go = (p) => { hash = p; };
+  line.act();
+  assert.equal(hash, 'extensions'); assert.equal(a.fx.state, 'behind'); assert.equal(a.fx.cms, 'joomla');
+  a.behind = { total: 0, sites: {}, products: [], more: 0 };
+  assert.equal(a.attentionAll.filter(x => x.kind === 'vio').length, 0);
+});

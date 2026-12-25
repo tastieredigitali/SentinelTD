@@ -121,7 +121,8 @@ I dati mostrati sono un parco di prova con nomi inventati (interfaccia in ingles
 - **Estensioni di tutto il parco**: una riga per sito ed estensione, dall'ultimo controllo, con
   ordinamento per estensione, sito o versione, filtri (da aggiornare, non all'ultima del parco,
   aggiornate, fallite, bloccate, tipo, CMS, versione installata) e un pulsante che azzera tutto.
-  "Non all'ultima del parco" trova i siti rimasti indietro anche quando il CMS non propone niente;
+  "Non all'ultima del parco" trova i siti rimasti indietro anche quando il CMS non propone niente
+  (il conto è anche in Dashboard, sulle cartelle e nell'elenco dei siti, in viola);
   **Porta all'ultima del parco** prende lo zip della versione più alta da un tuo sito e lo
   installa sugli altri (licenze scadute, canali privati), saltando gli elementi bloccati. Su Joomla
   (connettore 1.45+) lo zip si ricostruisce dall'estensione installata; di un pacchetto `pkg_`

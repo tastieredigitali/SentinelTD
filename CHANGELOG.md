@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.61.0 — I prodotti non all'ultima del parco si vedono in Dashboard, cartelle ed elenco siti
+
+### Added
+- **Dashboard: riquadro "Non all'ultima del parco"** (viola), con quanti prodotti sono a una
+  versione più bassa di quella di un altro tuo sito e su quanti siti. Un clic apre Estensioni già
+  filtrata, dove c'è "Porta all'ultima del parco".
+- **"Da tenere d'occhio"**: una riga sola che dice quanti sono e qual è il prodotto più diffuso
+  ("23 prodotti non all'ultima del parco (com_tdseo su 6 siti, altri 4)").
+- **Cartelle** (barra a sinistra e Dashboard): il numero viola dei siti con qualcosa indietro,
+  accanto a quello arancione degli update.
+- **Elenco siti**: etichetta viola "N indietro" sul sito e filtro "Indietro" accanto a "Con update".
+
+### Changed
+- **Cosa conta come "non all'ultima del parco"**, uguale dappertutto: il prodotto è più indietro
+  di un altro sito dello stesso CMS, il CMS non propone l'aggiornamento (se lo propone lo fa il
+  giro, ed è già tra gli update), non è bloccato col lucchetto e non è segnato "senza licenza".
+  Anche il numero e il filtro "non all'ultima del parco" di Estensioni ora seguono questa regola:
+  prima contavano anche i bloccati e i "senza licenza", che restano sotto i loro filtri.
+- Il pallino del sito non cambia colore per un prodotto indietro: resta verde, con l'etichetta viola.
+
 ## 2.60.0 — Porta all'ultima del parco anche per Joomla (connettore Joomla 1.45.0)
 
 ### Added

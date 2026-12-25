@@ -111,7 +111,8 @@ The data shown is a demo fleet with made-up names.
   No server statistics: nothing is measured on the hostings
 - **Extensions of the whole fleet**: one row per site and extension, from the last check, sortable
   by extension, site or version, with filters (to update, not at the fleet's highest, up to date,
-  failed, locked, type, CMS, installed version) and a button that resets everything; **Bring up
+  failed, locked, type, CMS, installed version) and a button that resets everything; products not
+  at the fleet's highest are also counted on the dashboard, on folders and in the site list; **Bring up
   to the fleet's highest** takes the zip of the highest version from one of your sites and
   installs it on the others (expired licenses, private channels), skipping locked items. On Joomla
   (connector 1.45+) the zip is rebuilt from the installed extension; for a `pkg_` package the whole

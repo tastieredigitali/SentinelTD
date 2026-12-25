@@ -20,6 +20,8 @@
   --info: #8ab4ff;
   --ok-bg: rgba(61,220,151,.12);
   --warn-bg: rgba(245,185,66,.14);
+  --vio: #a78bfa;          /* non all'ultima del parco */
+  --vio-bg: rgba(167,139,250,.14);
   --err-bg: rgba(255,93,108,.14);
   --acc-bg: rgba(79,140,255,.14);
   --radius: 12px;
@@ -91,6 +93,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .nav .cnt { font-size: 11px; color: var(--mut); background: var(--panel-2); border-radius: 999px; padding: 1px 7px; }
 .nav .cnt.warn { color: var(--warn); background: var(--warn-bg); }
 .nav .cnt.err { color: var(--err); background: var(--err-bg); }
+.nav .cnt.vio { color: var(--vio); background: var(--vio-bg); }
 .nav .sub { padding-left: 22px; }
 .nav .sub a { font-size: 13px; padding: 6px 10px; }
 .sidebar .foot { margin-top: auto; padding: 14px 20px; border-top: 1px solid var(--bd); color: var(--mut); font-size: 12px; }
@@ -132,7 +135,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .card { background: var(--panel); border: 1px solid var(--bd); border-radius: var(--radius); padding: 18px; }
 .card h3 { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--txt-2); text-transform: uppercase; letter-spacing: .05em; }
 .grid { display: grid; gap: 16px; }
-.grid.kpi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.grid.kpi { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 /* minmax(0, …): un testo lungo senza spazi (un link col token) non puo' allargare la colonna */
 .grid.two { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
 .card.kpi { display: flex; flex-direction: column; gap: 6px; cursor: pointer; transition: border-color .12s; }
@@ -140,7 +143,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .card.kpi .k { color: var(--mut); font-size: 12px; font-weight: 500; }
 .card.kpi .v { font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
 .card.kpi .d { font-size: 12px; color: var(--mut); }
-.card.kpi.ok .v { color: var(--ok); } .card.kpi.warn .v { color: var(--warn); } .card.kpi.err .v { color: var(--err); } .card.kpi.acc .v { color: var(--acc); }
+.card.kpi.ok .v { color: var(--ok); } .card.kpi.warn .v { color: var(--warn); } .card.kpi.err .v { color: var(--err); } .card.kpi.acc .v { color: var(--acc); } .card.kpi.vio .v { color: var(--vio); }
 
 /* ---------- badges / status ---------- */
 .badge {
@@ -149,6 +152,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .badge.ok { background: var(--ok-bg); color: var(--ok); }
 .badge.warn { background: var(--warn-bg); color: var(--warn); }
+.badge.vio { background: var(--vio-bg); color: var(--vio); }
 .badge.err { background: var(--err-bg); color: var(--err); }
 .badge.acc { background: var(--acc-bg); color: #cfe0ff; }
 .badge.mono { font-family: var(--mono); font-weight: 500; }
@@ -1346,3 +1350,9 @@ th.sortable:hover { color: var(--txt); }
 .srv-form2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .srv-clear { margin: -6px 0 6px; }
 .acc-title .btn { text-transform: none; letter-spacing: 0; font-weight: 500; }
+
+/* 2.61.0: non all'ultima del parco */
+.issue-line.sev-vio { border-left-color: var(--vio); }
+.dash-line.sev-vio { grid-template-columns: minmax(0, 1fr); gap: 5px; }   /* testo lungo: sotto il link, mai tagliato */
+.dash-line.sev-vio .issue-tag { overflow-wrap: anywhere; }
+.issue-tag.sev-vio { border-color: rgba(167,139,250,.45); color: var(--txt); }

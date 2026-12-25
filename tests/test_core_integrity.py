@@ -98,6 +98,32 @@ class FleetExtensionsTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await fixtures.SchedulerTests.asyncTearDown(self)
 
+    async def test_behind_counts_for_dashboard_skip_locked_nolicense_and_offered_updates(self):
+        # 2.61.0: Dashboard, cartelle ed elenco siti contano i prodotti non all'ultima del parco
+        from app.models import AppSetting
+        top = await fixtures.SchedulerTests.add_site(self, status="ok", cms="joomla")
+        a = await fixtures.SchedulerTests.add_site(self, status="ok", cms="joomla")
+        b = await fixtures.SchedulerTests.add_site(self, status="ok", cms="joomla")
+        ext = lambda sid, slug, v, **kw: Extension(site_id=sid, type="component", name=slug, slug=slug, current_version=v, **kw)  # noqa: E731
+        async with self.sessions() as s:
+            (await s.get(Site, b)).locked_items = json.dumps(["component:com_bloccato"])
+            s.add(AppSetting(key=rplugins.NOLICENSE_KEY, value=json.dumps(["joomla:component:com_senzalicenza"])))
+            s.add_all([ext(top, x, "2.0") for x in ("com_tdseo", "com_bloccato", "com_senzalicenza", "com_proposto", "com_solo")])
+            s.add_all([
+                ext(a, "com_tdseo", "1.9"), ext(b, "com_tdseo", "1.9"),      # indietro su due siti
+                ext(a, "com_solo", "1.0"),                                    # indietro su uno
+                ext(b, "com_bloccato", "1.0"),                                # fermato col lucchetto: non conta
+                ext(a, "com_senzalicenza", "1.0"),                            # "senza licenza": non conta
+                ext(a, "com_proposto", "1.0", new_version="2.0", update_available=True),   # lo aggiorna il giro: non conta
+            ])
+            await s.commit()
+        async with self.sessions() as s:
+            out = await rplugins.behind(s)
+        self.assertEqual(out["total"], 3)
+        self.assertEqual(out["sites"], {str(a): 2, str(b): 1})
+        self.assertEqual([(p["name"], p["sites"]) for p in out["products"]], [("com_tdseo", 2), ("com_solo", 1)])
+        self.assertEqual(out["more"], 0)
+
     async def test_rows_and_highest_version_in_the_fleet(self):
         a = await fixtures.SchedulerTests.add_site(self, status="ok", cms="wp")
         b = await fixtures.SchedulerTests.add_site(self, status="ok", cms="wp")

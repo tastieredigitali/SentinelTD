@@ -2903,5 +2903,16 @@
   "Servono il vecchio, lo zip del nuovo e almeno un sito": "The old one, the zip of the new one and at least one site are required",
   "installato, ma il sito dichiara ancora la versione vecchia: fai Check ora sul sito. Se resta la vecchia, reinstalla il connettore dal backend di Joomla": "installed, but the site still reports the old version: run Check now on the site. If it stays old, reinstall the connector from the Joomla backend",
   "Per le estensioni rimaste indietro senza un aggiornamento proposto (licenza scaduta, canale privato): Sentinel fa ricostruire lo zip della versione più alta a un tuo sito, lo mette in Pacchetti e lo installa sugli altri. Di un pacchetto (pkg_) arriva il pacchetto intero, che aggiorna tutte le sue estensioni. Quelle bloccate restano dove sono. Serve il connettore 1.45.0 sul sito da cui si prende.": "For extensions left behind with no update offered (expired license, private channel): Sentinel has one of your sites rebuild the zip of the highest version, puts it in Packages and installs it on the others. For a package (pkg_) the whole package comes, updating all of its extensions. Locked ones stay where they are. The site the zip is taken from needs connector 1.45.0.",
-  "compreso nello zip di {0} {1}": "included in the zip of {0} {1}"
+  "compreso nello zip di {0} {1}": "included in the zip of {0} {1}",
+  "Indietro": "Behind",
+  "{0} indietro": "{0} behind",
+  "prodotti su": "products on",
+  "{0} prodotti non all'ultima del parco": "{0} products not at the fleet's highest",
+  "1 prodotto non all'ultima del parco": "1 product not at the fleet's highest",
+  "{0} su 1 sito": "{0} on 1 site",
+  "altri {0}": "{0} more",
+  "1 altro": "1 more",
+  "Siti con prodotti non all'ultima del parco": "Sites with products not at the fleet's highest",
+  "Prodotti non all'ultima del parco": "Products not at the fleet's highest",
+  "Prodotti a una versione più bassa di quella di un altro tuo sito, che il CMS non propone di aggiornare. Esclusi i bloccati e i \"senza licenza\".": "Products at a lower version than on another of your sites, with no update offered by the CMS. Locked and \"no license\" ones are excluded."
 }

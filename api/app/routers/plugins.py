@@ -91,8 +91,7 @@ def _same(e: Extension, x: Site) -> tuple:
     return (x.cms, major, e.type, e.slug, name)
 
 
-@router.get("/fleet")
-async def fleet(s: AsyncSession = Depends(get_session)):
+async def _fleet_rows(s: AsyncSession) -> list[dict]:
     """Tutte le estensioni di tutti i siti attivi, dall'ultimo controllo (nessuna chiamata ai
     siti): una riga per sito ed estensione. "top" = la versione piu' alta installata nel parco
     per quella estensione tra i siti con la stessa versione principale del CMS (vedi _same), per
@@ -128,4 +127,27 @@ async def fleet(s: AsyncSession = Depends(get_session)):
         })
     for r in out:
         r["behind"] = bool(r["current"] and r["top"] and _vkey(r["current"]) < _vkey(r["top"]))
-    return {"rows": out}
+        # indietro e da portare su a mano: il CMS non propone l'aggiornamento (se lo propone lo fa
+        # il giro), e non e' stato fermato apposta (bloccato, "senza licenza")
+        r["todo"] = r["behind"] and not r["update"] and not r["locked"] and not r["nolicense"]
+    return out
+
+
+@router.get("/fleet")
+async def fleet(s: AsyncSession = Depends(get_session)):
+    return {"rows": await _fleet_rows(s)}
+
+
+@router.get("/behind")
+async def behind(s: AsyncSession = Depends(get_session)):
+    """Prodotti non all'ultima versione del parco, per Dashboard, cartelle ed elenco dei siti
+    (2.61.0): quanti in tutto, quanti per sito, e i prodotti con piu' siti indietro."""
+    rows = [r for r in await _fleet_rows(s) if r["todo"]]
+    sites: dict[str, int] = {}
+    prods: dict[tuple, dict] = {}
+    for r in rows:
+        sites[str(r["site_id"])] = sites.get(str(r["site_id"]), 0) + 1
+        p = prods.setdefault((r["cms"], r["type"], r["slug"], r["name"]), {"cms": r["cms"], "name": r["name"], "sites": 0})
+        p["sites"] += 1
+    top = sorted(prods.values(), key=lambda p: (-p["sites"], p["name"].lower()))
+    return {"total": len(rows), "sites": sites, "products": top[:3], "more": max(0, len(top) - 3)}
