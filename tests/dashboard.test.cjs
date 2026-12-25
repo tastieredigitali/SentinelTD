@@ -63,12 +63,14 @@ test('pending timeout is visible as a warning and is not counted offline',()=>{
   assert.equal(a.isOff(a.sites[0]),false);assert.equal(a.statusTone(a.sites[0]),'warn');
   assert.equal(a.totStats.off,0);assert.equal(a.totStats.checking,1);assert.equal(a.attention[0].kind,'warn');
 });
-test('repeated check-all click starts one batch and excludes disabled sites',async()=>{
-  const {a,context}=app();a.sites.push({id:2,name:'Off',enabled:false},{id:3,name:'Third',enabled:true});
-  context.setTimeout=fn=>{fn();return 1};let grant;const gate=new Promise(r=>grant=r);const calls=[];
-  a.say=()=>{};a.load=async()=>{};a.api=async url=>{calls.push(url);if(calls.length===1)await gate;return {ok:true,json:async()=>({status:'ok'})}};
+test('repeated check-all click starts one batch, on the server (2.62.0)',async()=>{
+  const {a}=app();a.actLoop=()=>{};
+  let grant;const gate=new Promise(r=>grant=r);const calls=[];
+  a.say=()=>{};a.load=async()=>{};a.api=async url=>{calls.push(url);if(calls.length===1)await gate;return {ok:true,json:async()=>({job:'abc123abc123',total:2})}};
   const first=a.checkAll();assert.equal(a.checkAllBusy,true);await a.checkAll();grant();await first;
-  assert.deepEqual(calls,['/api/sites/1/refresh','/api/sites/3/refresh']);assert.equal(a.checkAllBusy,false);
+  assert.deepEqual(calls,['/api/sites/bulk/check-all']);assert.equal(a.checkAllBusy,false);   // i siti li controlla il worker, non il browser
+  a.acts.list=[{job:'abc123abc123',op:'check',finished:false,done:0,total:2}];await a.checkAll();
+  assert.equal(calls.length,1);                                                            // gia' in corso: niente secondo giro
 });
 test('saving preferences retains update brakes and omits removed resource settings',async()=>{
  const {a}=app();a.prefsLoaded=true;a.prefs.server_limited=['203.0.113.1'];let sent;
@@ -189,9 +191,10 @@ test('bring up to the fleet highest: candidates and run',async()=>{
              row({site_id:1,site:'Clinica',slug:'wordpress-seo',name:'Yoast SEO',current:'28.6',top:'28.7',update:true,new:'28.7'}),
              row({site_id:4,site:'J',cms:'joomla',slug:'x',name:'X',current:'1',top:'2'})];
   const c=a.fxAlignCandidates;assert.equal(c.length,1);assert.equal(c[0].slug,'gp-premium');assert.equal(c[0].sites.length,2);
-  a.payloads['/api/packages/harvest']={id:5,version:'2.1.2'};a.payloads['/api/packages/5/apply']={queued:2};
+  a.actLoop=()=>{};a.payloads['/api/plugins/align']={job:'abc123abc123',total:1};
+  a.payloads['/api/activities/abc123abc123']={finished:true,results:[{type:'plugin',slug:'gp-premium',state:'done',ok:true,message:'2.1.2 preso da Visit · avviato su 2 siti'}]};
   a.fxAlignOpen();await a.fxAlignRun();
-  assert(a.calls.includes('/api/packages/harvest'));assert(a.calls.includes('/api/packages/5/apply'));
+  assert(a.calls.includes('/api/plugins/align'));assert(!a.calls.includes('/api/packages/harvest'));   // lo zip lo prende il worker
   assert.equal(a.fxAl.items[0].state,'ok');assert.match(a.fxAl.items[0].msg,/2\.1\.2 preso da Visit · avviato su 2 siti/);
 });
 test('no-license mark applies to the product on every site and leaves the to-update count',async()=>{

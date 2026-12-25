@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.62.0 — Barra delle attività: si vede cosa sta facendo, e continua a browser chiuso
+
+### Added
+- **Barra delle attività, in basso a destra in ogni pagina.** Una riga per ogni lavoro lungo, col
+  titolo di cosa sta facendo ("Rimozione di TD Forms"), "7 di 20", la barra, il sito su cui sta
+  lavorando e i falliti in rosso. Un clic sulla riga apre l'esito sito per sito. Si riduce a una
+  pillola (da telefono parte ridotta) e sparisce quando non c'è niente. Un lavoro finito resta con
+  l'esito finché non lo togli con la ✕ o con "Togli le concluse" (al massimo 24 ore).
+- Nella barra finiscono: installazione e sostituzione in blocco, rimozione in blocco, connettori
+  (anche il giro della notte), "Check tutti", "Aggiorna tutto", "Aggiorna selezionati", Aggiorna
+  su un sito, i pacchetti applicati e "Porta all'ultima del parco".
+
+### Changed
+- **Rimozione in blocco, "Check tutti" e "Porta all'ultima del parco" ora li fa il worker.** Prima
+  giravano nel browser: chiudendo la pagina si fermavano a metà. Ora continuano anche a browser
+  chiuso, e riaprendo il pannello la barra li ritrova a che punto sono. Se il worker si riavvia a
+  metà (un deploy), il lavoro riparte e salta i siti già fatti.
+- **"Aggiorna tutto" e "Aggiorna selezionati" mostrano l'avanzamento** sito per sito; prima
+  dicevano solo "accodato".
+- **Connettori: l'avanzamento di "Aggiorna sui siti" si è spostato nella barra**; in Impostazioni
+  resta una riga che lo dice.
+- Dopo una rimozione il sito viene ricontrollato subito, così l'estensione sparisce dal pannello
+  senza aspettare il giro normale.
+- "Check tutti": se è già in corso (un'altra scheda, un doppio clic) non ne parte un secondo.
+
+### Fixed
+- **"Porta all'ultima del parco" elencava ancora le estensioni una per una**: com_tdforms, il
+  plugin tdforms e pkg_tdforms erano tre voci con gli stessi siti. Ora una voce per prodotto, col
+  nome del pacchetto, quali estensioni arrivano insieme e ogni sito una volta sola. Lo zip si
+  chiede per il pacchetto.
+
 ## 2.61.3 — Rimozione in blocco con l'avanzamento
 
 ### Changed

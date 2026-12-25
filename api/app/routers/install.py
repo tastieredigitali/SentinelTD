@@ -22,7 +22,7 @@ from ..models import Site, Extension
 from ..auth import require_auth
 from ..connectors import raise_for_site, wp_rest_url
 from ..site_http import site_client, site_headers
-from .. import relay
+from .. import activity, relay
 
 router = APIRouter(prefix="/api/install", tags=["install"], dependencies=[Depends(require_auth)])
 
@@ -196,6 +196,7 @@ async def start_install_job(targets: list, content: bytes, fname: str, cms: str,
     pool = await create_pool(RedisSettings.from_dsn(settings.REDIS_URL))
     try:
         await pool.set(f"inst:{job}", json.dumps(meta), ex=86400)
+        await activity.index(pool, job)     # compare nella barra delle attivita'
         for i, site in enumerate(targets):
             await pool.hset(f"inst:{job}:res", str(site.id), json.dumps(
                 {"site_id": site.id, "site_name": site.name, "url": site.url, "state": "queued", "ok": False, "error": ""}))
@@ -267,45 +268,14 @@ async def retire_old(site: Site, res: dict, rep: dict) -> dict:
 @router.get("/jobs/{job}")
 async def install_job(job: str):
     """Avanzamento di un'installazione in blocco: un esito per sito, e i totali."""
-    import json
-    import os
     import re
-    from redis.asyncio import from_url
-    from ..config import settings
     if not re.fullmatch(r"[0-9a-f]{12}", job or ""):
         raise HTTPException(404)
-    r = from_url(settings.REDIS_URL)
-    try:
-        raw = await r.get(f"inst:{job}")
-        rows = await r.hgetall(f"inst:{job}:res")
-    finally:
-        await r.aclose()
-    if not raw:
+    async with activity.pool() as r:
+        st = await activity.status(r, job)
+    if st is None:
         raise HTTPException(404, "Installazione non trovata o scaduta")
-    meta = json.loads(raw)
-    results = []
-    for v in (rows or {}).values():
-        try:
-            results.append(json.loads(v))
-        except Exception:  # noqa: BLE001
-            pass
-    results.sort(key=lambda x: (x.get("site_name") or "").lower())
-    count = lambda st: sum(1 for x in results if x.get("state") == st)  # noqa: E731
-    done = count("done")
-    finished = done >= meta["total"]
-    if finished:
-        for zpath in {meta["path"], *(p for ps in (meta.get("paths") or {}).values() for p in (ps if isinstance(ps, list) else [ps]))}:
-            try:
-                os.remove(zpath)         # lo zip non serve piu'
-            except OSError:
-                pass
-    return {
-        "job": job, "filename": meta["filename"], "cms": meta["cms"], "kind": meta["kind"], "activate": meta["activate"],
-        "total": meta["total"], "done": done, "ok": sum(1 for x in results if x.get("state") == "done" and x.get("ok")),
-        "failed": sum(1 for x in results if x.get("state") == "done" and not x.get("ok")),
-        "retrying": count("retry"), "waiting": count("waiting") + count("queued"), "running": count("running"),
-        "finished": finished, "results": results,
-    }
+    return st
 
 
 # connettori che sanno disattivare senza cancellare (keep=1). Uno piu' vecchio ignora il parametro
@@ -417,34 +387,22 @@ async def mass_uninstall(
     for sid, et, esl in ext_rows:
         have.add((sid, (et or "").lower(), (esl or "").lower()))
 
-    results = []
-    for site in targets:
-        for it in clean:
-            key = (site.id, it["type"].lower(), it["slug"].lower())
-            if key not in have:
-                # non installata su questo sito: niente chiamata, niente errore
-                results.append({
-                    "site_id": site.id, "site_name": site.name, "url": site.url,
-                    "req_type": it["type"], "req_slug": it["slug"],
-                    "ok": True, "skipped": True, "error": "",
-                    "message": "non presente su questo sito: saltato",
-                })
-                continue
-            res = await _uninstall_one(site, it["type"], it["slug"])
-            results.append({
-                "site_id": site.id, "site_name": site.name, "url": site.url,
-                "req_type": it["type"], "req_slug": it["slug"],
-                **res,
-            })
-
-    done = [r for r in results if not r.get("skipped")]
-    ok_n = sum(1 for r in done if r["ok"])
-    return {
-        "cms": cms, "items": clean,
-        "total": len(done), "ok": ok_n, "failed": len(done) - ok_n,
-        "skipped": len(results) - len(done),
-        "results": results,
-    }
+    # Dalla 2.62.0 la rimozione gira nel worker, un sito alla volta: continua a browser chiuso e
+    # l'avanzamento si legge da /api/install/jobs/{job} e dalla barra delle attivita'. Prima era
+    # una richiesta sola, muta fino all'ultimo sito.
+    site_items = {str(site.id): [it for it in clean if (site.id, it["type"].lower(), it["slug"].lower()) in have]
+                  for site in targets}
+    todo = [site for site in targets if site_items[str(site.id)]]
+    if not todo:
+        raise HTTPException(422, "Nessuno dei siti selezionati ha le estensioni scelte")
+    names = {(str((it or {}).get("type", "")).strip(), str((it or {}).get("slug", "")).strip()): str((it or {}).get("name") or "").strip()
+             for it in items}
+    label = ", ".join(names.get((it["type"], it["slug"])) or it["slug"] for it in clean)[:120]
+    async with activity.pool() as pool:
+        meta = await activity.start(pool, "remove", activity.site_rows(todo), name=label, cms=cms,
+                                    extra={"site_items": {k: v for k, v in site_items.items() if v}})
+        await pool.enqueue_job("act_run", meta["job"])
+    return {"job": meta["job"], "cms": cms, "items": clean, "total": len(todo), "skipped": len(targets) - len(todo)}
 
 
 # slug del connettore stesso, per CMS: da segnalare come protetto nella UI

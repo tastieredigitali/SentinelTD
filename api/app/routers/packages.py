@@ -358,12 +358,16 @@ async def apply_package(pkg_id: int, s: AsyncSession = Depends(get_session)):
         e.update_failed_version = ""
         e.update_manual = False
     await s.commit()
+    job = ""
     if site_ids:
-        pool = await create_pool(RedisSettings.from_dsn(settings.REDIS_URL))
-        try:
+        from .. import activity
+        sites = (await s.execute(select(Site).where(Site.id.in_(site_ids)).order_by(Site.name))).scalars().all()
+        async with activity.pool() as pool:
+            # nella barra delle attivita' (2.62.0): "Installazione di TD Forms 1.1.3", un sito per riga
+            meta = await activity.start(pool, "package", activity.site_rows(sites), name=f"{pkg.name} {pkg.version}".strip(), cms=pkg.cms or "wp")
+            await activity.follow_updates(pool, meta["job"], site_ids)
+            job = meta["job"]
             for i, sid in enumerate(site_ids):
                 # richiesta esplicita: si installa anche dove l'aggiornamento automatico e' spento
                 await pool.enqueue_job("update_site", sid, True, _defer_by=i * 10)
-        finally:
-            await pool.close()
-    return {"queued": len(site_ids)}
+    return {"queued": len(site_ids), "job": job}

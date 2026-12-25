@@ -17,6 +17,8 @@ function sentinel() {
 
     // ---------- data ----------
     sites: [], loading: false, checkAllBusy: false, busy: {}, toast: '', toastTimer: null,
+    // barra delle attivita' in corso (2.62.0): l'elenco arriva dal server, la barra lo mostra in ogni pagina
+    acts: { list: [], open: (() => { try { const v = localStorage.getItem('acts-open'); return v === null ? (window.innerWidth > 700) : v === '1'; } catch (e) { return false; } })(), detail: '', rows: [] },
     detail: null, detailTab: 'overview', history: [], histSummary: null, siteHistory: [], 
     sec: { summary: null, items: [], loading: false, sev: '' },
     checkingOpen: false,
@@ -35,7 +37,7 @@ function sentinel() {
     selMode: false, selIds: [],
     drawer: null,      // 'site' | 'install' | 'tags' | null
     form: {}, formErr: '', confirm: null,
-    inst: { mode: 'install', cms: 'wp', kind: 'plugin', activate: true, file: null, q: '', results: [], searched: false, rmItems: [], sel: [], busy: false, out: [], openKeys: [], job: '', progress: null, rm: null, delOld: false },
+    inst: { mode: 'install', cms: 'wp', kind: 'plugin', activate: true, file: null, q: '', results: [], searched: false, rmItems: [], sel: [], busy: false, out: [], openKeys: [], job: '', progress: null, delOld: false },
     tagsForm: { add: '', remove: '' },
     account: { username: '', oldPw: '', newPw: '', msg: '', err: '' },
     notif: { events: [], cur: null, edit: null, preview: null, msg: '', err: '', busy: false, tab: 'email', previewTab: 'email', source: false },
@@ -249,6 +251,72 @@ function sentinel() {
       if (r.status === 401) { this.logout(); throw new Error('Sessione scaduta'); }
       return r;
     },
+    // ---------- barra delle attivita' ----------
+    async loadActs() {
+      if (!this.token) return;
+      try {
+        const r = await this.api('/api/activities'); if (!r.ok) return;
+        const list = (await r.json()).items || [], seen = this._actSeen || {};
+        const ended = list.filter(a => a.finished && seen[a.job] === false);      // finite adesso, sotto i nostri occhi
+        this._actSeen = Object.fromEntries(list.map(a => [a.job, a.finished]));
+        this.acts.list = list;
+        if (this.acts.detail) await this.loadActDetail();
+        if (ended.length) {
+          // quello che l'attivita' ha cambiato si rilegge da solo
+          await this.load(true);
+          if (this.fx.loaded) this.loadFleetExt();
+          if (ended.some(a => a.op === 'connector') && this.loadConn) this.loadConn();
+          if (ended.some(a => a.op === 'check')) this.say('Check completato');
+        }
+      } catch (e) { }
+    },
+    // ogni 3 secondi finche' qualcosa lavora, poi ogni 20 (un'attivita' puo' partire da un'altra scheda o dal giro notturno)
+    actLoop() {
+      clearTimeout(this._actT);
+      const run = async () => {
+        if (!document.hidden) await this.loadActs();
+        this._actT = setTimeout(run, this.acts.list.some(a => !a.finished) ? 3000 : 20000);
+        if (this._actT && this._actT.unref) this._actT.unref();      // nei test (Node) il timer non tiene vivo il processo
+      };
+      run();
+    },
+    // appena lanciato qualcosa: la barra lo mostra subito (aperta, tranne da telefono)
+    actKick() { if (window.innerWidth > 700) this.actOpen(true); this.actLoop(); },
+    actOpen(on) { this.acts.open = on; try { localStorage.setItem('acts-open', on ? '1' : '0'); } catch (e) { } },
+    actRunning(op) { return this.acts.list.some(a => !a.finished && (!op || a.op === op)); },
+    get actLive() { return this.acts.list.filter(a => !a.finished); },
+    get actSum() { const l = this.actLive; return { done: l.reduce((n, a) => n + a.done, 0), total: l.reduce((n, a) => n + a.total, 0) }; },
+    actLabel(a) {
+      return ({ install: 'Installazione di', package: 'Installazione di', replace: 'Sostituzione con', connector: 'Connettore', remove: 'Rimozione di',
+        check: 'Check di tutti i siti', align: "Porta all'ultima del parco" })[a.op] || (a.name ? 'Aggiornamento di' : 'Aggiornamento dei siti');
+    },
+    actName(a) { return a.op === 'connector' ? ((a.cms === 'wp' ? 'WordPress' : 'Joomla') + ' ' + (a.target || '')).trim() : (['check', 'align'].includes(a.op) ? '' : (a.name || '')); },
+    actRowText(o, op) {
+      if (['install', 'replace', 'connector'].includes(op)) return this.instRowText(o);
+      if (o.state === 'queued') return 'in coda';
+      if (o.state === 'waiting') return o.message || 'in attesa';
+      if (o.state === 'running') return op === 'remove' ? 'rimozione in corso…' : (op === 'check' ? 'check in corso…' : (o.message || 'in corso…'));
+      return o.message || o.error || (o.ok ? 'fatto' : 'errore');
+    },
+    async actToggle(a) {
+      if (this.acts.detail === a.job) { this.acts.detail = ''; this.acts.rows = []; return; }
+      this.acts.detail = a.job; this.acts.rows = []; await this.loadActDetail();
+    },
+    async loadActDetail() {
+      const job = this.acts.detail;
+      const r = await this.api('/api/activities/' + job).catch(() => null);
+      if (!r || !r.ok) { if (r && r.status === 404) this.acts.detail = ''; return; }
+      const d = await r.json();
+      if (this.acts.detail === job) this.acts.rows = d.results || [];
+    },
+    async actClear() { for (const a of this.acts.list.filter(x => x.finished)) await this.actDismiss(a); },
+    // toglie la riga dalla barra: se sta ancora lavorando, sul server continua
+    async actDismiss(a) {
+      this.acts.list = this.acts.list.filter(x => x.job !== a.job);
+      if (this.acts.detail === a.job) { this.acts.detail = ''; this.acts.rows = []; }
+      await this.api('/api/activities/' + a.job, { method: 'DELETE' }).catch(() => null);
+    },
+
     say(t, ms = 2800) { this.toast = t; clearTimeout(this.toastTimer); this.toastTimer = setTimeout(() => this.toast = '', ms); },
 
     // ---------- login ----------
@@ -356,6 +424,7 @@ function sentinel() {
       this.go('extensions');
     },
     async load(silent = false) {
+      if (!this._actT) this.actLoop();
       if (!silent) this.loading = true;
       if (this.token && !this.meta.version) this.loadMeta();
       try {
@@ -501,40 +570,53 @@ function sentinel() {
     // Plugin e temi WordPress rimasti indietro senza un aggiornamento proposto (licenza scaduta,
     // canale privato): uno per prodotto, col sito da cui prendere lo zip. I bloccati no.
     get fxAlignCandidates() {
-      const by = {};
+      const by = {}, pkgName = {};
       for (const r of this.fx.rows) {
+        if (r.cms === this.fx.cms && r.type === 'package' && r.product) pkgName[r.product] = r.name;
         if (r.cms !== this.fx.cms || !r.behind || r.locked || !r.top_site_id) continue;
         // WordPress: plugin e temi senza aggiornamento proposto. Joomla: ogni estensione che Joomla
         // non aggiorna da solo (niente proposto, oppure segnata "senza licenza")
         if (r.cms === 'wp' ? (r.update || !['plugin', 'theme'].includes(r.type)) : (r.update && !r.nolicense)) continue;
-        const k = r.type + '|' + r.slug;
-        (by[k] = by[k] || { key: k, type: r.type, slug: r.slug, name: r.name, top: r.top, top_site_id: r.top_site_id, top_site: r.top_site, sites: [], sel: true, state: '', msg: '' }).sites.push(r.site + ' (' + r.current + ')');
+        // Una voce per prodotto (2.62.0): componente, plugin e pacchetto di uno stesso pkg_ Joomla
+        // arrivano con lo stesso zip, prima erano tre voci con gli stessi siti
+        const k = r.product || (r.type + '|' + r.slug);
+        (by[k] = by[k] || []).push(r);
       }
-      return Object.values(by).sort((a, b) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' }));
+      const rank = r => r.type === 'package' ? 0 : (r.type === 'component' ? 1 : 2);
+      return Object.entries(by).map(([k, rows]) => {
+        rows.sort((a, b) => rank(a) - rank(b));
+        const rep = rows[0], sites = new Map();       // lo zip si chiede per il pacchetto, o per il componente
+        for (const r of rows) if (!sites.has(r.site_id)) sites.set(r.site_id, r.site + ' (' + r.current + ')');
+        return { key: k, type: rep.type, slug: rep.slug, name: pkgName[rep.product] || rep.name, top: rep.top, top_site_id: rep.top_site_id, top_site: rep.top_site,
+          parts: rows.length > 1 ? [...new Set(rows.map(r => r.slug))] : null, sites: [...sites.values()], sel: true, state: '', msg: '' };
+      }).sort((a, b) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' }));
     },
     fxAlignOpen() { this.fxAl = { open: true, items: this.fxAlignCandidates, running: false, done: false }; },
+    // Lo fa il worker, un prodotto alla volta (2.62.0): continua anche chiudendo la pagina, e qui
+    // si segue soltanto. Prima girava nel browser.
     async fxAlignRun() {
       const todo = this.fxAl.items.filter(i => i.sel);
       if (!todo.length) return;
       this.fxAl.running = true;
       try {
-        for (const i of todo) {
-          if (i.state === 'ok') continue;   // Joomla: gia' compreso nello zip di un pacchetto preso prima
-          i.state = 'run'; i.msg = 'prendo lo zip da ' + i.top_site + '…';
-          try {
-            const r = await this.api('/api/packages/harvest', { method: 'POST', body: JSON.stringify({ site_id: i.top_site_id, kind: i.type, slug: i.slug }) });
-            const d = await r.json().catch(() => ({}));
-            if (!r.ok) { i.state = 'err'; i.msg = d.detail || 'zip non ottenuto'; continue; }
-            const a = await this.api('/api/packages/' + d.id + '/apply', { method: 'POST' });
-            const q = await a.json().catch(() => ({}));
-            if (!a.ok) { i.state = 'err'; i.msg = 'zip ' + d.version + ' preso, installazione non avviata: ' + (q.detail || 'errore'); continue; }
-            i.state = 'ok'; i.msg = d.version + ' preso da ' + i.top_site + ' · avviato su ' + (q.queued || 0) + ' ' + this.pl(q.queued || 0, 'sito', 'siti') + (d.notes ? ' · ' + d.notes : '');
-            // Joomla: lo zip di un pacchetto (pkg_) aggiorna anche le altre sue estensioni in elenco
-            for (const c of (d.covers || [])) {
-              const o = todo.find(x => x !== i && x.state !== 'ok' && x.type === c.kind && x.slug === c.slug);
-              if (o) { o.state = 'ok'; o.msg = 'compreso nello zip di ' + d.name + ' ' + d.version; }
+        const r = await this.api('/api/plugins/align', { method: 'POST', body: JSON.stringify({ cms: this.fx.cms,
+          items: todo.map(i => ({ type: i.type, slug: i.slug, name: i.name, top: i.top, top_site_id: i.top_site_id, top_site: i.top_site })) }) });
+        const d = (await r.json().catch(() => null)) || {};
+        if (!r.ok || !d.job) { this.say(d.detail || 'Non avviato', 6000); return; }
+        this.actKick();
+        for (let n = 0; n < 1800; n++) {           // fino a un'ora
+          const x = await this.api('/api/activities/' + d.job).catch(() => null);
+          if (x && x.status === 404) break;
+          if (x && x.ok) {
+            const st = await x.json();
+            for (const o of st.results || []) {
+              const i = todo.find(t => t.type === o.type && t.slug === o.slug); if (!i) continue;
+              i.state = o.state === 'done' ? (o.ok ? 'ok' : 'err') : (o.state === 'running' ? 'run' : '');
+              i.msg = o.state === 'done' ? (o.message || o.error || '') : (o.state === 'running' ? 'prendo lo zip da ' + i.top_site + '…' : 'in coda');
             }
-          } catch (e) { i.state = 'err'; i.msg = 'errore di rete: ' + (e && e.message || e); }
+            if (st.finished) break;
+          }
+          await new Promise(res => setTimeout(res, 2000));
         }
       } finally { this.fxAl.running = false; this.fxAl.done = true; }
     },
@@ -756,17 +838,17 @@ function sentinel() {
         this.say(`Check non riuscito su ${s.name}: connessione interrotta`);
       } finally { this.busy[s.id] = false; }
     },
+    // Check di tutti i siti: lo fa il worker, un sito alla volta (2.62.0). Prima girava qui nel
+    // browser e si fermava chiudendo la pagina. L'avanzamento sta nella barra delle attivita'.
     async checkAll() {
-      if (this.checkAllBusy) return;
-      this.checkAllBusy = true; this.say('Check di tutti i siti in corso…');
+      if (this.checkAllBusy || this.actRunning('check')) return;
+      this.checkAllBusy = true;           // due clic di fila: una partenza sola
       try {
-        const sites = this.sites.filter(s => s.enabled);
-        for (let i = 0; i < sites.length; i++) {
-          const s = sites[i];
-          try { const r = await this.api(`/api/sites/${s.id}/refresh`, { method: 'POST' }); if (r.ok) Object.assign(s, await r.json()); } catch (e) { }
-          if (i < sites.length - 1) await new Promise(resolve => setTimeout(resolve, 2000));
-        }
-        await this.load(true); this.say('Check completato');
+        const r = await this.api('/api/sites/bulk/check-all', { method: 'POST' });
+        const d = (await r.json().catch(() => null)) || {};
+        if (!r.ok || !d.job) { this.say(r.ok ? 'Nessun sito attivo da controllare' : 'Check non avviato'); return; }
+        this.say('Check di tutti i siti avviato: l\'avanzamento è in basso a destra', 5000);
+        this.actKick();
       } finally { this.checkAllBusy = false; }
     },
     // Aggiorna su un sito: si segue l'aggiornamento e alla fine si dice com'e' andata.
@@ -778,6 +860,7 @@ function sentinel() {
       if (!r.ok) { this.say('Errore nell\'accodare'); return; }
       if (!d.queued) { this.say(`${s.name} non è stato aggiornato: il sito è disattivato in Sentinel`, 6000); return; }
       this.say(`Aggiornamento di ${s.name} in corso…`, 6000);
+      this.actKick();
       const started = Date.now();
       for (let i = 0; i < 225; i++) {          // fino a 15 minuti
         await new Promise(res => setTimeout(res, 4000));
@@ -801,12 +884,15 @@ function sentinel() {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) this.say('Errore');
       else this.say(`Aggiornamento accodato su ${d.queued} siti` + ((d.skipped || []).length ? ` · non aggiornati perché disattivati: ${d.skipped.join(', ')}` : ''), 6000);
+      if (r.ok && d.queued) this.actKick();
       this.exitSel();
     },
     async updateAll() {
       if (!confirm('Aggiornare TUTTI i siti con update pendenti adesso?')) return;
       const r = await this.api('/api/sites/bulk/update-now', { method: 'POST' });
-      this.say(r.ok ? 'Aggiornamento globale accodato' : 'Errore');
+const d = await r.json().catch(() => ({}));
+      this.say(!r.ok ? 'Errore' : (d.queued ? 'Aggiornamento globale accodato' : 'Nessun sito con aggiornamenti da fare'));
+      if (r.ok && d.queued) this.actKick();
     },
     async setAutoSelected(on) {
       for (const id of this.selIds) { const s = this.sites.find(x => x.id === id); if (s && s.auto_update !== on) { await this.api(`/api/sites/${id}`, { method: 'PATCH', body: JSON.stringify({ auto_update: on }) }); s.auto_update = on; } }
@@ -868,7 +954,7 @@ function sentinel() {
     get allTags() { const set = new Set(); this.sites.forEach(s => this.siteTags(s).forEach(t => set.add(t))); return [...set].sort(); },
 
     // ---------- install / remove ----------
-    openInstall(mode = 'install') { this.inst = { ...this.inst, mode, delOld: false, file: null, q: '', results: [], searched: false, rmItems: [], sel: [], out: [], rm: null, openKeys: [], siteFilter: '', drag: false }; this.drawer = 'install'; },
+    openInstall(mode = 'install') { this.inst = { ...this.inst, mode, delOld: false, file: null, q: '', results: [], searched: false, rmItems: [], sel: [], out: [], openKeys: [], siteFilter: '', drag: false }; this.drawer = 'install'; },
     instSites() {
       const base = this.sites.filter(s => s.cms === this.inst.cms && s.enabled);
       if (this.inst.mode === 'install') return base;
@@ -909,11 +995,11 @@ function sentinel() {
     // ---- operazioni in blocco: comandi del flusso guidato ----
     instSetMode(m) {
       if (this.inst.mode === m) return;
-      Object.assign(this.inst, { mode: m, delOld: false, sel: [], out: [], rm: null, rmItems: [], results: [], searched: false, q: '', siteFilter: '', file: null, openKeys: [] });
+      Object.assign(this.inst, { mode: m, delOld: false, sel: [], out: [], rmItems: [], results: [], searched: false, q: '', siteFilter: '', file: null, openKeys: [] });
     },
     instSetCms(c) {
       if (this.inst.cms === c) return;
-      Object.assign(this.inst, { cms: c, kind: 'plugin', activate: true, sel: [], out: [], rm: null, rmItems: [], results: [], searched: false, siteFilter: '', openKeys: [] });
+      Object.assign(this.inst, { cms: c, kind: 'plugin', activate: true, sel: [], out: [], rmItems: [], results: [], searched: false, siteFilter: '', openKeys: [] });
       if (this.inst.mode !== 'install' && this.inst.q.trim()) this.instSearch();
     },
     // plugin: attivi dopo l'installazione di base; tema: no, attivarlo cambia il tema dei siti
@@ -987,13 +1073,14 @@ function sentinel() {
     instRowText(o) {
       if (o.state === 'queued') return 'in coda';
       if (o.state === 'waiting') return 'in attesa: sullo stesso server sta lavorando un altro sito';
-      if (o.state === 'running') return o.rm ? 'rimozione in corso…' : 'installazione in corso…';
+      if (o.state === 'running') return (this.inst.progress && this.inst.progress.op === 'remove') ? 'rimozione in corso…' : 'installazione in corso…';
       if (o.state === 'retry') return 'nuovo tentativo tra un minuto · ' + (o.error || '');
       if (o.ok && (o.removed || o.deactivated) && !o.message) return o.removed ? 'rimosso' : 'disattivato';   // prima diceva "installato" anche per le rimozioni
       return o.message || o.error || (o.ok ? ('installato' + (o.new ? ' · ' + o.new : '')) : 'errore');
     },
     async pollInstall(job) {
       this.inst.job = job; this.inst.busy = true;
+      this.actLoop();
       try { localStorage.setItem('inst-job', job); } catch (e) { }
       try {
         for (let i = 0; i < 1200; i++) {           // fino a un'ora
@@ -1004,7 +1091,7 @@ function sentinel() {
             this.inst.progress = d;
             this.inst.out = d.results;
             if (d.finished) {
-              this.say(`Installazione conclusa: ${d.ok} ${this.pl(d.ok, 'riuscita', 'riuscite')}, ${d.failed} ${this.pl(d.failed, 'fallita', 'fallite')}`, 6000);
+              this.say(`${d.op === 'remove' ? 'Rimozione' : 'Installazione'} conclusa: ${d.ok} ${this.pl(d.ok, 'riuscita', 'riuscite')}, ${d.failed} ${this.pl(d.failed, 'fallita', 'fallite')}`, 6000);
               await this.load(true);
               break;
             }
@@ -1054,34 +1141,20 @@ function sentinel() {
       const ids = this.inst.sel.length ? this.inst.sel.filter(id => have.includes(id)) : have;
       if (!ids.length) { this.say('Nessuno dei siti selezionati ha le estensioni scelte'); return; }
       if (!confirm(`Rimuovere ${this.inst.rmItems.length} estensioni da ${ids.length} siti?`)) return;
-      // Un sito alla volta, una richiesta per sito (2.61.3): prima era una richiesta sola per tutti,
-      // muta fino alla fine e a rischio di essere chiusa dal proxy con tanti siti.
-      // shortcut: gira nel browser, chiudendo la scheda i siti rimasti non vengono toccati;
-      // se serve che continui da solo va spostata in un job del worker come l'installazione.
-      const items = this.inst.rmItems.map(i => ({ type: i.type, slug: i.slug })), cms = this.inst.cms;
-      const name = id => (this.sites.find(x => x.id === id) || {}).name || ('#' + id);
-      this.inst.busy = true; this.inst.progress = null;
-      this.inst.out = ids.map(id => ({ site_id: id, site_name: name(id), state: 'queued', rm: true }));
-      this.inst.rm = { done: 0, total: ids.length };
-      // l'esito sta in fondo al pannello: va portato in vista, soprattutto da telefono
-      if (this.$nextTick) this.$nextTick(() => { const el = document.querySelector('.bk-out'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
+      // Lo fa il worker, un sito alla volta (2.62.0): continua anche chiudendo il browser, e l'avanzamento
+      // si vede qui e nella barra delle attivita'. Prima era una richiesta sola, muta fino all'ultimo sito.
+      this.inst.busy = true; this.inst.out = []; this.inst.progress = null;
+      let d = {};
       try {
-        for (const id of ids) {
-          const at = () => this.inst.out.findIndex(o => o.site_id === id && o.state);
-          this.inst.out[at()].state = 'running';
-          let rows;
-          try {
-            const r = await this.api('/api/install/remove', { method: 'POST', body: JSON.stringify({ cms, items, site_ids: [id] }) });
-            const d = await r.json().catch(() => ({}));
-            rows = (d.results && d.results.length) ? d.results : [{ site_id: id, site_name: name(id), ok: false, error: d.detail || ('HTTP ' + r.status) }];
-          } catch (e) { rows = [{ site_id: id, site_name: name(id), ok: false, error: 'errore di rete: ' + (e && e.message || e) }]; }
-          this.inst.out.splice(at(), 1, ...rows);
-          this.inst.rm.done++;
-        }
-        const ok = this.instOutCount('ok'), ko = this.instOutCount('err');
-        this.say(`Rimozione conclusa: ${ok} ${this.pl(ok, 'riuscita', 'riuscite')}, ${ko} ${this.pl(ko, 'fallita', 'fallite')}`, 6000);
-        await this.load(true);
-      } finally { this.inst.busy = false; }
+        const r = await this.api('/api/install/remove', { method: 'POST', body: JSON.stringify({ cms: this.inst.cms, site_ids: ids,
+          items: this.inst.rmItems.map(i => ({ type: i.type, slug: i.slug, name: i.name })) }) });
+        d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.job) { this.inst.busy = false; this.say(d.detail || 'Rimozione non avviata', 6000); return; }
+      } catch (e) { this.inst.busy = false; this.say('Rimozione non avviata: errore di rete', 6000); return; }
+      this.actKick();
+      // l'esito sta in fondo al pannello: va portato in vista, soprattutto da telefono
+      if (this.$nextTick) this.$nextTick(() => setTimeout(() => { const el = document.querySelector('.bk-out'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 600));
+      await this.pollInstall(d.job);
     },
 
     // ---------- scadenze domini + registro globale plugin/temi ----------
@@ -1425,7 +1498,8 @@ function sentinel() {
         if (!r.ok) { this.say(d.detail || 'Non riuscito'); return; }
         if (!d.job) { this.say('Tutti i siti hanno già questa versione'); return; }
         this.conn.rolloutKind = kind;
-        this.say(`Connettore ${d.version} in installazione su ${d.total} ${this.pl(d.total, 'sito', 'siti')}: l'avanzamento è qui sotto`, 6000);
+        this.say(`Connettore ${d.version} in installazione su ${d.total} ${this.pl(d.total, 'sito', 'siti')}: l'avanzamento è in basso a destra`, 6000);
+        this.actKick();
         // si segue subito (prima partiva solo ricaricando la pagina); a fine lavoro si rileggono le versioni
         this.pollInstall(d.job).then(() => this.loadConn());
       } finally { this.conn.rolling = ''; }
@@ -1481,6 +1555,7 @@ function sentinel() {
       this.pkg.busy = true;
       try {
         const r = await this.api(`/api/packages/${p.id}/apply`, { method: 'POST' });
+        if (r.ok) this.actKick();
         const d = await r.json().catch(() => ({}));
         if (r.ok) this.say(d.queued ? `Aggiornamento avviato su ${d.queued} ${this.pl(d.queued, 'sito', 'siti')}` : 'Nessun sito da aggiornare');
         else this.say(d.detail || 'Non riuscito');

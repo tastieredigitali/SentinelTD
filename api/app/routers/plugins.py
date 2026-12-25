@@ -156,6 +156,31 @@ async def fleet(s: AsyncSession = Depends(get_session)):
     return {"rows": await _fleet_rows(s)}
 
 
+@router.post("/align")
+async def align(body: dict):
+    """Porta all'ultima del parco (2.62.0: nel worker, continua a browser chiuso). Per ogni prodotto
+    scelto prende lo zip dal sito con la versione piu' alta e lo installa sugli altri.
+    body: {"cms", "items": [{"type", "slug", "name", "top", "top_site_id", "top_site"}]}"""
+    from fastapi import HTTPException
+    from .. import activity
+    rows = []
+    for i, it in enumerate(body.get("items") or []):
+        t, sl = str(it.get("type") or "").strip(), str(it.get("slug") or "").strip()
+        try:
+            sid = int(it.get("top_site_id") or 0)
+        except (TypeError, ValueError):
+            sid = 0
+        if t and sl and sid:
+            rows.append({"key": i, "type": t, "slug": sl, "site_name": str(it.get("name") or sl)[:190], "top": str(it.get("top") or "")[:64],
+                         "top_site_id": sid, "top_site": str(it.get("top_site") or "")[:190]})
+    if not rows:
+        raise HTTPException(422, "Nessun prodotto scelto")
+    async with activity.pool() as pool:
+        meta = await activity.start(pool, "align", rows, cms=str(body.get("cms") or ""))
+        await pool.enqueue_job("act_run", meta["job"])
+    return {"job": meta["job"], "total": len(rows)}
+
+
 @router.get("/behind")
 async def behind(s: AsyncSession = Depends(get_session)):
     """Prodotti non all'ultima versione del parco, per Dashboard, cartelle ed elenco dei siti

@@ -33,30 +33,32 @@ test('Joomla: le estensioni rimaste indietro senza aggiornamento proposto sono c
   assert.equal(a.fxAlignCandidates.map(c => c.slug).join(' '), 'elementor-pro');
 });
 
-test('Joomla: preso il pacchetto, le altre sue estensioni in elenco non si riprendono', async () => {
+test("Porta all'ultima del parco: lo lancia sul server e ne segue l'avanzamento (2.62.0)", async () => {
   const a = app();
+  a.actLoop = () => {};
   a.fx.cms = 'joomla';
   a.fx.rows = [row({}), row({ type: 'package', slug: 'pkg_tdseo', name: 'TD SEO' }), row({ type: 'plugin', slug: 'solo', name: 'Solo' })];
   const calls = [];
   a.api = async (url, opt) => {
-    calls.push(url + (opt && opt.body ? ' ' + opt.body : ''));
-    if (url === '/api/packages/harvest') {
+    calls.push(url);
+    if (url === '/api/plugins/align') {
       const b = JSON.parse(opt.body);
-      if (b.slug === 'solo') return { ok: false, json: async () => ({ detail: 'il connettore di questo sito non sa ancora preparare i pacchetti: aggiornalo alla 1.45.0' }) };
-      return { ok: true, json: async () => ({ id: 5, name: 'TD SEO', version: '1.2.19', notes: '',
-        covers: [{ kind: 'package', slug: 'pkg_tdseo' }, { kind: 'component', slug: 'com_tdseo' }] }) };
+      assert.equal(b.cms, 'joomla');
+      assert.equal(b.items.map(i => i.type + ':' + i.slug + ':' + i.top_site_id).join(' '), 'component:com_tdseo:9 plugin:solo:9');   // solo gli spuntati
+      return { ok: true, json: async () => ({ job: 'abc123abc123', total: 2 }) };
     }
-    return { ok: true, json: async () => ({ queued: 6 }) };
+    return { ok: true, status: 200, json: async () => ({ finished: true, results: [
+      { type: 'component', slug: 'com_tdseo', state: 'done', ok: true, message: '1.2.19 preso da Sito avanti · avviato su 6 siti' },
+      { type: 'plugin', slug: 'solo', state: 'done', ok: false, error: 'aggiorna il connettore alla 1.45.0' }] }) };
   };
   a.fxAlignOpen();
+  a.fxAl.items.find(i => i.slug === 'pkg_tdseo').sel = false;
   await a.fxAlignRun();
   const by = Object.fromEntries(a.fxAl.items.map(i => [i.slug, i]));
-  assert.equal(calls.filter(c => c.startsWith('/api/packages/harvest')).length, 2);          // com_tdseo e solo: pkg_tdseo no
-  assert.equal(calls.filter(c => c === '/api/packages/5/apply').length, 1);
-  assert.match(by.com_tdseo.msg, /1\.2\.19 preso da Sito avanti · avviato su 6 siti/);
-  assert.equal(by.pkg_tdseo.state, 'ok'); assert.match(by.pkg_tdseo.msg, /compreso nello zip di TD SEO 1\.2\.19/);
+  assert.equal(calls.join(' '), '/api/plugins/align /api/activities/abc123abc123');             // niente zip presi dal browser
+  assert.equal(by.com_tdseo.state, 'ok'); assert.match(by.com_tdseo.msg, /avviato su 6 siti/);
   assert.equal(by.solo.state, 'err'); assert.match(by.solo.msg, /1\.45\.0/);
-  assert.equal(a.fxAl.done, true);
+  assert.equal(a.fxAl.done, true); assert.equal(a.fxAl.running, false);
 });
 
 test('non all\'ultima del parco: stesso conto in Estensioni, Dashboard, cartelle ed elenco siti', () => {
@@ -122,23 +124,69 @@ test('Estensioni: una riga per prodotto e sito, col nome del pacchetto (2.61.2)'
   assert.equal(a.fxFiltered.length, 1); assert.equal(a.fxFiltered[0].parts, undefined);
 });
 
-test('Rimozione in blocco: un sito alla volta, con avanzamento (2.61.3)', async () => {
+test('Rimozione in blocco: la fa il server, il pannello ne segue l\'avanzamento (2.62.0)', async () => {
   const a = app();
-  a.sites = [{ id: 1, name: 'Uno', cms: 'joomla', enabled: true }, { id: 2, name: 'Due', cms: 'joomla', enabled: true }, { id: 3, name: 'Tre', cms: 'joomla', enabled: true }];
-  a.inst.cms = 'joomla'; a.inst.mode = 'remove'; a.inst.sel = [];
-  a.inst.rmItems = [{ type: 'package', slug: 'pkg_x', name: 'X', site_ids: [1, 2, 3] }];
-  const calls = [], seen = [];
-  a.say = () => {}; a.load = async () => {};
+  a.actLoop = () => {}; a.say = () => {}; a.load = async () => {};
+  a.sites = [{ id: 1, name: 'Uno', cms: 'joomla', enabled: true }, { id: 2, name: 'Due', cms: 'joomla', enabled: true }];
+  a.inst.cms = 'joomla'; a.inst.mode = 'remove'; a.inst.sel = [1, 2, 99];                      // 99 non ce l'ha: resta fuori
+  a.inst.rmItems = [{ type: 'package', slug: 'pkg_x', name: 'X', site_ids: [1, 2] }];
+  const calls = [];
   a.api = async (url, opt) => {
-    const b = JSON.parse(opt.body); calls.push(b.site_ids.join(','));
-    // quello che si vede mentre il sito lavora
-    seen.push(a.inst.rm.done + '/' + a.inst.rm.total + ' ' + a.inst.out.map(o => o.state || (o.ok ? 'ok' : 'err')).join(','));
-    if (b.site_ids[0] === 2) throw new Error('giù');
-    return { ok: true, status: 200, json: async () => ({ results: [{ site_id: b.site_ids[0], site_name: 'S', ok: true, removed: true }] }) };
+    calls.push(url + (opt && opt.body ? ' ' + opt.body : ''));
+    if (url === '/api/install/remove') return { ok: true, json: async () => ({ job: 'abc123abc123', total: 2 }) };
+    return { ok: true, status: 200, json: async () => ({ op: 'remove', done: 2, total: 2, ok: 1, failed: 1, finished: true, results: [
+      { site_id: 1, site_name: 'Uno', state: 'done', ok: true, removed: true, message: 'rimosso' },
+      { site_id: 2, site_name: 'Due', state: 'done', ok: false, error: 'Timeout' }] }) };
   };
   await a.runRemove();
-  assert.equal(calls.join(' '), '1 2 3');                      // una richiesta per sito, in ordine
-  assert.equal(seen.join(' | '), '0/3 running,queued,queued | 1/3 ok,running,queued | 2/3 ok,err,running');
-  assert.equal(a.inst.rm.done, 3); assert.equal(a.inst.busy, false);
-  assert.equal(a.instOutCount('ok'), 2); assert.equal(a.instOutCount('err'), 1);   // il sito giù non ferma gli altri
+  assert.equal(calls.length, 2);                                                               // una richiesta per avviare, poi si segue
+  assert.deepEqual(JSON.parse(calls[0].slice('/api/install/remove '.length)).site_ids.join(','), '1,2');
+  assert.equal(calls[1], '/api/install/jobs/abc123abc123');
+  assert.equal(a.instOutCount('ok'), 1); assert.equal(a.instOutCount('err'), 1); assert.equal(a.inst.busy, false);
+  assert.equal(a.instRowText(a.inst.out[0]), 'rimosso');
+  assert.equal(a.instRowText({ state: 'running' }), 'rimozione in corso…');                    // non "installazione in corso"
+});
+
+test('Barra delle attività: titoli, totali e cosa si ricarica quando una finisce (2.62.0)', async () => {
+  const a = app();
+  let loads = 0; const said = [];
+  a.token = 'qa'; a.load = async () => { loads++; }; a.say = t => said.push(t);
+  let list = [
+    { job: 'a', op: 'remove', name: 'TD Forms', total: 20, done: 7, ok: 6, failed: 1, running: 1, waiting: 12, current: 'Lucia Cucina', finished: false },
+    { job: 'b', op: 'connector', cms: 'joomla', target: '1.46.0', name: 'connettore joomla 1.46.0', total: 34, done: 31, finished: false },
+    { job: 'c', op: 'check', name: '', total: 90, done: 10, finished: false },
+    { job: 'd', op: 'update', name: '', total: 5, done: 5, finished: true }];
+  a.api = async () => ({ ok: true, json: async () => ({ items: list }) });
+  await a.loadActs();
+  assert.equal(a.acts.list.map(x => (a.actLabel(x) + ' ' + a.actName(x)).trim()).join(' | '),
+    'Rimozione di TD Forms | Connettore Joomla 1.46.0 | Check di tutti i siti | Aggiornamento dei siti');
+  assert.equal(a.actLive.length, 3); assert.equal(a.actSum.done + '/' + a.actSum.total, '48/144');
+  assert.equal(a.actRunning('check'), true); assert.equal(a.actRunning('align'), false);
+  assert.equal(loads, 0);                                                                      // gia' finita al primo sguardo: niente ricarica
+  list = list.map(x => x.job === 'c' ? { ...x, done: 90, finished: true } : x);
+  await a.loadActs();
+  assert.equal(loads, 1); assert.equal(said.join(), 'Check completato'); assert.equal(a.actRunning('check'), false);
+  await a.loadActs();
+  assert.equal(loads, 1);                                                                      // una volta sola
+  assert.equal(a.actRowText({ state: 'done', ok: true, message: '3 da aggiornare' }, 'check'), '3 da aggiornare');
+  assert.equal(a.actRowText({ state: 'running' }, 'remove'), 'rimozione in corso…');
+});
+
+test("Porta all'ultima del parco: una voce per prodotto, non una per estensione (2.62.0)", () => {
+  const a = app();
+  a.fx.cms = 'joomla';
+  const f = o => row({ top: '1.1.4', top_site: 'Kofrim', product: 'tdforms', current: '1.1.1', ...o });
+  a.fx.rows = [
+    f({ site_id: 1, site: 'Clelia e Peppe', slug: 'com_tdforms', name: 'com_tdforms' }),
+    f({ site_id: 1, site: 'Clelia e Peppe', type: 'plugin', slug: 'tdforms', name: 'System - TD Forms' }),
+    f({ site_id: 2, site: 'Romevideogamelab', slug: 'com_tdforms', name: 'com_tdforms', current: '1.1.3' }),
+    f({ site_id: 2, site: 'Romevideogamelab', type: 'plugin', slug: 'tdforms', name: 'System - TD Forms', current: '1.1.3' }),
+    f({ site_id: 2, site: 'Romevideogamelab', type: 'package', slug: 'pkg_tdforms', name: 'TD Forms', current: '1.1.3' }),
+    row({ site_id: 1, site: 'Clelia e Peppe', slug: 'com_tdseo', name: 'com_tdseo', product: 'tdseo', top: '1.2.20' }),
+    row({ site_id: 1, site: 'Clelia e Peppe', type: 'plugin', slug: 'tdseo', name: 'tdseo', product: 'tdseo', top: '1.2.20' }),
+  ];
+  const c = a.fxAlignCandidates;
+  assert.equal(c.map(i => i.name + '=' + i.type + ':' + i.slug).join(' | '), 'com_tdseo=component:com_tdseo | TD Forms=package:pkg_tdforms');
+  assert.equal(c[1].sites.join(' · '), 'Romevideogamelab (1.1.3) · Clelia e Peppe (1.1.1)');     // ogni sito una volta
+  assert.equal(c[1].parts.join(','), 'pkg_tdforms,com_tdforms,tdforms');
 });

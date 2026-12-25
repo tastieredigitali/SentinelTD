@@ -1356,3 +1356,22 @@ th.sortable:hover { color: var(--txt); }
 .dash-line.sev-vio { grid-template-columns: minmax(0, 1fr); gap: 5px; }   /* testo lungo: sotto il link, mai tagliato */
 .dash-line.sev-vio .issue-tag { overflow-wrap: anywhere; }
 .issue-tag.sev-vio { border-color: rgba(167,139,250,.45); color: var(--txt); }
+
+/* barra delle attivita' in corso (2.62.0) */
+/* sotto i pannelli laterali e le finestre (z 40-42): i loro pulsanti stanno nello stesso angolo */
+.acts { position: fixed; right: 18px; bottom: 18px; z-index: 38; font-size: 13px; }
+.acts-pill { display: flex; align-items: center; gap: 10px; background: var(--panel-2); color: var(--txt); border: 1px solid var(--bd-2); border-radius: 999px; padding: 8px 14px; box-shadow: 0 8px 24px rgba(0,0,0,.5); cursor: pointer; font: inherit; }
+.acts-pill-bar { width: 70px; } .acts-pill-bar .bar { display: block; margin: 0; } .acts-pill-bar .bar-fill { display: block; }
+.acts-card { width: 340px; max-width: calc(100vw - 24px); background: var(--panel); border: 1px solid var(--bd-2); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.5); overflow: hidden; }
+.acts-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--panel-2); border-bottom: 1px solid var(--bd); cursor: pointer; }
+.acts-list { max-height: min(60vh, 460px); overflow-y: auto; }
+.acts-item + .acts-item { border-top: 1px solid var(--bd); }
+.acts-row { padding: 10px 12px; cursor: pointer; } .acts-row:hover, .acts-item.open .acts-row { background: rgba(255,255,255,.025); }
+.acts-title { display: flex; align-items: baseline; gap: 8px; } .acts-title b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.acts-count { color: var(--txt-2); white-space: nowrap; }
+.acts-x { background: none; border: 0; color: var(--mut); cursor: pointer; padding: 0 2px; font-size: 12px; } .acts-x:hover { color: var(--txt); }
+.acts-sub { color: var(--mut); font-size: 12px; margin-top: 5px; }
+.acts-detail { padding: 2px 12px 10px; max-height: 220px; overflow-y: auto; border-top: 1px dashed var(--bd); }
+.acts-site { font-size: 12px; padding: 4px 0; overflow-wrap: anywhere; } .acts-site .dot { display: inline-block; margin-right: 6px; }
+@media (max-width: 700px) { .acts { right: 12px; bottom: 12px; } }
+.acts-clear { background: none; border: 0; color: var(--txt-2); cursor: pointer; font: inherit; font-size: 12px; text-decoration: underline; padding: 0; } .acts-clear:hover { color: var(--txt); }

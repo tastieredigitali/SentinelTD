@@ -76,6 +76,35 @@ async def bulk_auto_update(enabled: bool = Query(...), s: AsyncSession = Depends
     return {"updated": len(n), "auto_update": enabled}
 
 
+async def _follow_updates(sites: list, name: str = "") -> str:
+    """Registra un'attivita' di aggiornamento per la barra del pannello (2.62.0)."""
+    from .. import activity
+    if not sites:
+        return ""
+    async with activity.pool() as pool:
+        meta = await activity.start(pool, "update", activity.site_rows(sites), name=name)
+        await activity.follow_updates(pool, meta["job"], [x.id for x in sites])
+    return meta["job"]
+
+
+@router.post("/bulk/check-all")
+async def bulk_check_all(s: AsyncSession = Depends(get_session)):
+    """Check di tutti i siti attivi, uno alla volta nel worker (2.62.0): prima girava nel browser e
+    si fermava chiudendo la pagina. L'avanzamento sta nella barra delle attivita'."""
+    from .. import activity
+    rows = (await s.execute(select(Site).where(Site.enabled == True).order_by(Site.name))).scalars().all()  # noqa: E712
+    if not rows:
+        return {"job": "", "total": 0}
+    async with activity.pool() as pool:
+        # gia' in corso (altra scheda, doppio clic): si segue quello, senza farne partire un secondo
+        for cur in await activity.listing(pool):
+            if cur["op"] == "check" and not cur["finished"]:
+                return {"job": cur["job"], "total": cur["total"]}
+        meta = await activity.start(pool, "check", activity.site_rows(rows))
+        await pool.enqueue_job("act_run", meta["job"])
+    return {"job": meta["job"], "total": len(rows)}
+
+
 @router.post("/bulk/update-now")
 async def bulk_update_now(s: AsyncSession = Depends(get_session)):
     """
@@ -95,10 +124,12 @@ async def bulk_update_now(s: AsyncSession = Depends(get_session)):
         or (site.upd_plugins or 0) > 0
         or (site.upd_themes or 0) > 0
         or (site.upd_other or 0) > 0
+        or bool(getattr(site, "relay_mode", False))     # come il worker: i siti in modalita' firewall sempre
     ]
+    job = await _follow_updates(pending)
     # accoda il job worker che fa il lavoro
     await _enqueue("mass_update_now")
-    return {"queued": len(pending), "sites": [s.name for s in pending]}
+    return {"queued": len(pending), "sites": [s.name for s in pending], "job": job}
 
 
 @router.post("/bulk/update-selected")
@@ -115,9 +146,11 @@ async def bulk_update_selected(
         return {"queued": 0, "sites": [], "skipped": []}
     rows = (await s.execute(select(Site).where(Site.id.in_(ids)))).scalars().all()
     ok = [site for site in rows if site.enabled]
+    job = ""
     if ok:
+        job = await _follow_updates(ok, ok[0].name if len(ok) == 1 else "")
         await _enqueue("mass_update_selected", [site.id for site in ok])
-    return {"queued": len(ok), "sites": [site.name for site in ok],
+    return {"queued": len(ok), "sites": [site.name for site in ok], "job": job,
             "skipped": [site.name for site in rows if not site.enabled]}
 
 

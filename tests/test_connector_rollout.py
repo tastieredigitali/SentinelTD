@@ -186,7 +186,7 @@ class RolloutTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_rollout_overwrites_each_copy_in_its_folder_without_activating_and_only_once(self):
         ids = await self.sites()
-        pool = SimpleNamespace(set=self.redis.set, hset=self.redis.hset, expire=self.redis.expire,
+        pool = SimpleNamespace(set=self.redis.set, hset=self.redis.hset, expire=self.redis.expire, zadd=self.redis.zadd, zremrangebyscore=self.redis.zremrangebyscore,
                                enqueue_job=self.redis.enqueue_job, aclose=AsyncMock())
         with patch.object(rconn, "connector_package", AsyncMock(return_value=(wp_zip(), "sentinel-td-wp-2.36.0.zip"))), \
              patch("arq.create_pool", AsyncMock(return_value=pool)):
@@ -218,7 +218,7 @@ class RolloutTests(unittest.IsolatedAsyncioTestCase):
     async def test_failed_install_is_retried_next_night(self):
         sid = await self.add_site(name="Normale", connector_version="2.35.0", connector_mode="plugin:td-panopticon")
         await self.add_copy(sid, "td-panopticon", "2.35.0")
-        pool = SimpleNamespace(set=self.redis.set, hset=self.redis.hset, expire=self.redis.expire,
+        pool = SimpleNamespace(set=self.redis.set, hset=self.redis.hset, expire=self.redis.expire, zadd=self.redis.zadd, zremrangebyscore=self.redis.zremrangebyscore,
                                enqueue_job=self.redis.enqueue_job, aclose=AsyncMock())
         with patch.object(rconn, "connector_package", AsyncMock(return_value=(wp_zip(), "c.zip"))), \
              patch("arq.create_pool", AsyncMock(return_value=pool)):

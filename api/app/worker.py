@@ -28,7 +28,7 @@ from .db import SessionLocal, engine, migrate
 from .models import UpdateHistory, UpdateMonthly, Site, Extension, SiteExpiry, Package
 from .connectors import SLOW_PREFIX, apply_status, fetch_status, _category, wp_rest_url, ConnectorTooOld, schedule_dns_recheck, schedule_pending_recheck, raise_for_site
 from .site_http import site_client, site_headers
-from . import relay
+from . import activity, relay
 from .connectors import CONNECTOR_PREFIX, confirmation_running, start_confirmation, down_kind, needs_confirmation
 from .errtext import clean_error
 from .servers import server_of, acquire as srv_acquire, release as srv_release
@@ -1975,6 +1975,7 @@ async def update_site(ctx, site_id: int, manual: bool = False):
             await relay.end_cycle(site_id, _owner)
         if manual:
             await _set_upd_status(redis, site_id, "running", "in attesa: su questo sito sta già girando un aggiornamento")
+        await activity.update_state(redis, site_id, "waiting", "in attesa: su questo sito sta già girando un aggiornamento")
         await redis.enqueue_job("update_site", site_id, manual, _defer_by=SITE_LOCK_RETRY)
         return
     server = await server_of(redis, _url) if _url else ""
@@ -1985,6 +1986,7 @@ async def update_site(ctx, site_id: int, manual: bool = False):
             await relay.end_cycle(site_id, _owner)
         if manual:
             await _set_upd_status(redis, site_id, "running", "in attesa: sullo stesso server sta lavorando un altro sito")
+        await activity.update_state(redis, site_id, "waiting", "in attesa: sullo stesso server sta lavorando un altro sito")
         await redis.enqueue_job("update_site", site_id, manual, _defer_by=wait)
         return
 
@@ -1999,6 +2001,7 @@ async def update_site(ctx, site_id: int, manual: bool = False):
             pass
     if manual:
         await _set_upd_status(redis, site_id, "running", "aggiornamento in corso")
+    await activity.update_state(redis, site_id, "running", "aggiornamento in corso")
     owned_context = updating_server.set(server)
     deadline_token = None
     if _relay_cycle:
@@ -2025,6 +2028,10 @@ async def update_site(ctx, site_id: int, manual: bool = False):
         if manual:
             await _set_upd_status(redis, site_id, "done", outcome["text"] or "aggiornamento concluso",
                                   outcome["parts"] or None)
+        # barra delle attivita' (2.62.0): fallito se qualcosa e' fallito o il sito non ha risposto
+        _txt = outcome["text"] or "aggiornamento concluso"
+        await activity.update_state(redis, site_id, "done", _txt,
+                                    ok=not outcome.get("failed") and not re.search(r"non risponde|interrott|non riuscit", _txt))
 
 
 async def _update_site(ctx, site_id: int, manual: bool, outcome: dict):
@@ -2622,6 +2629,7 @@ async def _update_site(ctx, site_id: int, manual: bool, outcome: dict):
             _parts.append(f"{_n_retry} da riprovare")
         outcome["text"] = ", ".join(_parts)
         outcome["parts"] = _parts
+        outcome["failed"] = _n_fail
 
         # controllo visivo DOPO: solo se qualcosa e' cambiato davvero sul sito
         visual = None
@@ -3371,12 +3379,112 @@ async def retired_diagnostics_job(ctx, *args):
     return
 
 
+# ---------- attivita' lunghe lanciate dal pannello (2.62.0) ----------
+# Rimozione in blocco, check di tutti i siti e "Porta all'ultima del parco" giravano nel browser:
+# chiudendo la pagina si fermavano a meta'. Ora un lavoro del worker per attivita', una riga
+# alla volta, con lo stato in Redis (vedi activity.py) per la barra in basso a destra.
+
+async def _act_remove(ctx, meta: dict, key: str, row: dict) -> dict:
+    from .routers.install import _uninstall_one
+    async with SessionLocal() as s:
+        site = await s.get(Site, int(key))
+    if site is None:
+        return {"ok": False, "error": "sito non trovato"}
+    done, errors, queued = [], [], False
+    for it in (meta.get("site_items") or {}).get(str(key)) or []:
+        res = await _uninstall_one(site, it["type"], it["slug"])
+        label = res.get("name") or it["slug"]
+        if res.get("ok"):
+            done.append(label)
+            queued = queued or bool(res.get("queued"))
+        else:
+            errors.append(f"{label}: {clean_error(res.get('error')) or 'errore'}")
+    if done and not queued:
+        # le estensioni tolte spariscono dal pannello senza aspettare il giro normale
+        try:
+            await ctx["redis"].enqueue_job("poll_site", site.id, True, _job_id=f"poll-after-remove:{site.id}", _defer_by=20)
+        except Exception:  # noqa: BLE001
+            log.warning("Controllo dopo la rimozione non accodato (id=%s)", site.id)
+    if errors:
+        return {"ok": False, "error": "; ".join(errors) + (f" · tolte: {', '.join(done)}" if done else "")}
+    if queued:
+        return {"ok": True, "queued": True, "message": "in coda (modalità firewall): il sito lo farà al prossimo contatto, entro pochi minuti"}
+    return {"ok": True, "removed": True, "message": "rimosso" if len(done) == 1 else f"rimossi: {', '.join(done)}"}
+
+
+async def _act_check(ctx, meta: dict, key: str, row: dict) -> dict:
+    async with SessionLocal() as s:
+        site = await s.get(Site, int(key))
+    if site is None or not site.enabled:
+        return {"ok": True, "skipped": True, "message": "sito disattivato o non più in Sentinel: saltato"}
+    # come il pulsante Check: ricalcolo completo sul sito solo se risulta online (su uno offline
+    # basta sapere se risponde, il ricalcolo su un hosting lento dura minuti)
+    await poll_site(ctx, site.id, site.status == "ok")
+    async with SessionLocal() as s:
+        site = await s.get(Site, int(key))
+    await asyncio.sleep(2)          # stessa pausa di prima tra un sito e l'altro
+    if site is None:
+        return {"ok": False, "error": "sito non trovato"}
+    if site.status == "ok":
+        n = int(site.updates_count or 0)
+        return {"ok": True, "message": "a posto" if not n else f"{n} da aggiornare"}
+    return {"ok": False, "error": (site.error or str(site.status))[:300]}
+
+
+async def _act_align(ctx, meta: dict, key: str, row: dict) -> dict:
+    from fastapi import HTTPException
+    from .routers.packages import apply_package, harvest_package
+    async with SessionLocal() as s:
+        try:
+            d = await harvest_package({"site_id": row["top_site_id"], "kind": row["type"], "slug": row["slug"]}, s)
+        except HTTPException as ex:
+            return {"ok": False, "error": str(ex.detail)}
+        try:
+            q = await apply_package(int(d["id"]), s)
+        except HTTPException as ex:
+            return {"ok": False, "error": f"zip {d.get('version')} preso, installazione non avviata: {ex.detail}"}
+    # Joomla: lo zip di un pacchetto (pkg_) aggiorna anche le altre sue estensioni in elenco
+    for k, other in (await activity.rows_of(ctx["redis"], meta["job"])).items():
+        if k != str(key) and other.get("state") != "done" and any(
+                other.get("type") == c.get("kind") and other.get("slug") == c.get("slug") for c in (d.get("covers") or [])):
+            await activity.set_row(ctx["redis"], meta["job"], k, {
+                "state": "done", "ok": True, "message": f"compreso nello zip di {d.get('name')} {d.get('version')}"})
+    n = int(q.get("queued") or 0)
+    return {"ok": True, "message": f"{d.get('version')} preso da {row.get('top_site')} · avviato su {n} {'sito' if n == 1 else 'siti'}"
+                                   + (f" · {d['notes']}" if d.get("notes") else "")}
+
+
+_ACT_OPS = {"remove": _act_remove, "check": _act_check, "align": _act_align}
+
+
+async def act_run(ctx, job: str):
+    """Esegue un'attivita' una riga alla volta. Se il worker si riavvia a meta', arq la fa
+    ripartire e le righe gia' concluse si saltano."""
+    redis = ctx["redis"]
+    meta = await activity.meta_of(redis, job)
+    if not meta or meta.get("op") not in _ACT_OPS:
+        return
+    order = sorted((await activity.rows_of(redis, job)).items(), key=lambda kv: (kv[1].get("site_name") or "").lower())
+    for key, _ in order:
+        row = (await activity.rows_of(redis, job)).get(key) or {}
+        if row.get("state") == "done":
+            continue
+        await activity.set_row(redis, job, key, {"state": "running"})
+        try:
+            res = await _ACT_OPS[meta["op"]](ctx, meta, key, row)
+        except Exception as ex:  # noqa: BLE001
+            log.exception("Attivita' %s (%s), riga %s", job, meta.get("op"), key)
+            res = {"ok": False, "error": str(ex)[:300]}
+        await activity.set_row(redis, job, key, {**res, "state": "done", "error": clean_error(res.get("error"))})
+
+
 class WorkerSettings:
     functions = [arq_func(poll_site, keep_result=0), arq_func(shoot_site, keep_result=0), arq_func(shot_runner, keep_result=0), update_site, cycle_summary, mass_update_now, eventlog_purge,
                  mass_update_selected, security_scan, vendor_scan, arq_func(domain_expiry_scan, timeout=21600, keep_result=0), monthly_report,
                  arq_func(retired_diagnostics_job, name="diag_site", keep_result=0), connector_rollout, plugin_catalog_scan, install_site,
                  arq_func(client_dns_check, keep_result=0), arq_func(relay_rollback, keep_result=0),
-                 arq_func(relay_wake, keep_result=0)]
+                 arq_func(relay_wake, keep_result=0),
+                 arq_func(act_run, timeout=7200, keep_result=0)]   # attivita' lunghe del pannello: fino a 2 ore
     cron_jobs = [
         cron(tick, minute=set(range(0, 60, max(1, settings.SCHEDULER_TICK_MINUTES))), run_at_startup=True),
         cron(screenshot_tick, minute=set(range(60)), run_at_startup=True),

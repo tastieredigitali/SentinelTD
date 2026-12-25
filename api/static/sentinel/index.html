@@ -162,7 +162,7 @@
         </div>
         <div class="sp"></div>
         <span class="spinner" x-show="loading"></span>
-        <button class="btn sm" @click="checkAll()" :disabled="checkAllBusy">Check tutti</button>
+        <button class="btn sm" @click="checkAll()" :disabled="checkAllBusy || actRunning('check')">Check tutti</button>
         <button class="btn sm primary" @click="updateAll()">Aggiorna tutto</button>
         <button class="btn sm" @click="openNew()">+ Sito</button>
       </header>
@@ -1133,6 +1133,7 @@
                     <input type="checkbox" x-model="i.sel" :disabled="fxAl.running || fxAl.done" style="margin-top:3px">
                     <div style="flex:1;min-width:0">
                       <div><b x-text="i.name" translate="no"></b> <span class="mono small" x-text="i.slug"></span> <span class="badge" x-text="i.type"></span> → <span class="mono" x-text="i.top"></span> <span class="small mut"><span>da</span> <span x-text="i.top_site" translate="no"></span></span></div>
+                      <div class="small mut" x-show="i.parts" translate="no"><span translate="yes">insieme:</span> <span x-text="(i.parts||[]).join(', ')"></span></div>
                       <div class="small mut" x-text="i.sites.join(' · ')" translate="no"></div>
                       <div class="small" :class="i.state==='ok' ? 't-ok' : (i.state==='err' ? 't-err' : 'mut')" x-show="i.msg" x-text="i.msg"></div>
                     </div>
@@ -1998,22 +1999,13 @@
                         <div class="small mut" x-show="!c.present">non disponibile</div>
                       </div>
                       <div class="conn-actions">
-                        <button class="btn sm" x-show="rolloutOf(c.kind) && rolloutOf(c.kind).outdated" :disabled="!!(conn.rolling || inst.job)" @click="rolloutNow(c.kind)" title="Installa questa versione sui siti che ne hanno una più vecchia, in sottofondo">Aggiorna sui siti</button>
+                        <button class="btn sm" x-show="rolloutOf(c.kind) && rolloutOf(c.kind).outdated" :disabled="!!(conn.rolling || inst.job || actRunning('connector'))" @click="rolloutNow(c.kind)" title="Installa questa versione sui siti che ne hanno una più vecchia, in sottofondo">Aggiorna sui siti</button>
                         <button class="btn sm primary" x-show="c.present" @click="downloadConn(c.kind)">Scarica</button>
                         <label class="btn sm"><span x-text="c.builtin ? 'Carica una versione tua' : 'Sostituisci'"></span><input type="file" accept=".zip" style="display:none" :disabled="!!(conn.busy)" @change="uploadConn(c.kind,$event)"></label>
                         <button class="btn sm ghost" x-show="c.present && !c.builtin" @click="resetConn(c.kind)" title="Torna al pacchetto incluso in Sentinel TD">Usa quello incluso</button>
                       </div>
-                      <div class="conn-progress" x-show="inst.job && inst.progress && conn.rolloutKind === c.kind">
-                        <div class="row" style="gap:8px;flex-wrap:wrap"><span class="spinner"></span>
-                          <b x-text="inst.progress ? (inst.progress.done + ' su ' + inst.progress.total + ' siti') : ''"></b>
-                          <span class="small ok" x-show="inst.progress && inst.progress.ok" x-text="inst.progress ? inst.progress.ok + ' installati' : ''"></span>
-                          <span class="small err" x-show="inst.progress && inst.progress.failed" x-text="inst.progress ? inst.progress.failed + ' falliti' : ''"></span>
-                          <span class="small mut" x-show="inst.progress && (inst.progress.running || inst.progress.waiting)" x-text="inst.progress ? ((inst.progress.running ? inst.progress.running + ' in corso · ' : '') + inst.progress.waiting + ' in coda') : ''"></span>
-                          <button class="srv-more" style="margin:0" @click="conn.rolloutOpen = !conn.rolloutOpen" x-text="conn.rolloutOpen ? 'Nascondi i siti' : 'Mostra i siti'"></button></div>
-                        <div class="bar" style="margin-top:6px"><div class="bar-fill" :style="inst.progress ? 'width:' + Math.round(inst.progress.done / Math.max(1, inst.progress.total) * 100) + '%' : ''"></div></div>
-                        <div class="conn-sites" x-show="conn.rolloutOpen"><template x-for="o in (inst.progress ? inst.progress.results : [])" :key="'ro'+o.site_id"><div class="small"><span class="dot" :class="o.state==='done' ? (o.ok ? 'ok' : 'err') : 'warn'" style="display:inline-block;margin-right:6px"></span><span x-text="o.site_name" translate="no"></span> <span class="mut" x-text="'— ' + instRowText(o)"></span></div></template></div>
-                      </div>
-                      <div class="small conn-rollout" x-show="rolloutOf(c.kind) && !(inst.job && conn.rolloutKind === c.kind)">
+                      <div class="small mut" x-show="actRunning('connector')" style="margin-top:6px"><span class="spinner"></span> <span>In installazione sui siti: l'avanzamento è nella barra in basso a destra.</span></div>
+                      <div class="small conn-rollout" x-show="rolloutOf(c.kind)">
                           <span class="ok" x-show="rolloutOf(c.kind) && !rolloutOf(c.kind).outdated && !rolloutOf(c.kind).kept" x-text="'sui siti: tutti alla ' + (rolloutOf(c.kind)||{}).version"></span>
                           <span class="warn" x-show="rolloutOf(c.kind) && rolloutOf(c.kind).outdated" x-text="(rolloutOf(c.kind)||{}).outdated + ' ' + pl((rolloutOf(c.kind)||{}).outdated, 'sito con una versione più vecchia', 'siti con una versione più vecchia') + ' su ' + (rolloutOf(c.kind)||{}).total"></span>
                           <button class="srv-more" style="margin:0" x-show="rolloutOf(c.kind) && rolloutOf(c.kind).kept" @click="conn.keptOpen = (conn.keptOpen === c.kind ? '' : c.kind)"><span x-text="(rolloutOf(c.kind)||{}).kept + ' ' + pl((rolloutOf(c.kind)||{}).kept, 'sito escluso dal giro', 'siti esclusi dal giro')"></span><span x-text="conn.keptOpen === c.kind ? ' ▴' : ' ▾'"></span></button>
@@ -2762,13 +2754,11 @@
             <span class="sp"></span>
             <span class="badge ok" x-show="instOutCount('ok')" x-text="instOutCount('ok')+' '+pl(instOutCount('ok'),'riuscito','riusciti')"></span>
             <span class="badge err" x-show="instOutCount('err')" x-text="instOutCount('err')+' '+pl(instOutCount('err'),'fallito','falliti')"></span>
-            <span class="badge" x-show="instOutCount('skip') && !inst.progress && !(inst.rm && inst.rm.done < inst.rm.total)" x-text="instOutCount('skip')+' '+pl(instOutCount('skip'),'saltato','saltati')"></span>
+            <span class="badge" x-show="instOutCount('skip') && !inst.progress" x-text="instOutCount('skip')+' '+pl(instOutCount('skip'),'saltato','saltati')"></span>
             <span class="badge warn" x-show="inst.progress && !inst.progress.finished" x-text="inst.progress ? (inst.progress.done + ' di ' + inst.progress.total + ' completati') : ''"></span>
             <span class="badge warn" x-show="inst.progress && inst.progress.retrying" x-text="inst.progress ? (inst.progress.retrying + ' ' + pl(inst.progress.retrying, 'in nuovo tentativo', 'in nuovo tentativo')) : ''"></span>
-            <span class="badge warn" x-show="inst.rm && inst.rm.done < inst.rm.total" x-text="inst.rm ? (inst.rm.done + ' di ' + inst.rm.total + ' completati') : ''"></span>
           </div>
-          <div class="small mut" style="margin:-4px 0 10px" x-show="inst.progress && !inst.progress.finished">L'installazione continua anche se cambi pagina o chiudi il browser.</div>
-          <div x-show="inst.rm && inst.rm.done < inst.rm.total" style="margin:-4px 0 10px"><div class="bar"><div class="bar-fill" :style="inst.rm ? 'width:' + Math.round(inst.rm.done / Math.max(1, inst.rm.total) * 100) + '%' : ''"></div></div><div class="small mut" style="margin-top:6px">Un sito alla volta. Tieni aperta questa scheda del browser finché non finisce: chiudendola i siti rimasti non vengono toccati.</div></div>
+          <div class="small mut" style="margin:-4px 0 10px" x-show="inst.progress && !inst.progress.finished"><span x-show="inst.progress && inst.progress.op !== 'remove'">L'installazione continua anche se cambi pagina o chiudi il browser.</span><span x-show="inst.progress && inst.progress.op === 'remove'">La rimozione continua anche se cambi pagina o chiudi il browser.</span> <span>La ritrovi nella barra in basso a destra.</span></div>
           <div class="bk-out">
             <template x-for="(o,i) in inst.out" :key="i">
               <div class="bk-out-row" :class="(o.skipped || (o.state && o.state !== 'done')) ? 'skip' : (o.ok ? 'ok' : 'err')">
@@ -2806,6 +2796,55 @@
     <iframe :srcdoc="previewFull" sandbox="allow-same-origin" style="flex:1;width:100%;border:0;background:#fff"></iframe>
   </div></div>
 </template>
+
+<!-- barra delle attivita' in corso (2.62.0): in ogni pagina, in basso a destra -->
+<div class="acts" x-show="token && acts.list.length" x-cloak>
+  <button class="acts-pill" x-show="!acts.open" @click="actOpen(true)" title="Mostra le attività">
+    <span class="spinner" x-show="actLive.length"></span><span class="t-ok" x-show="!actLive.length">✓</span>
+    <b><span x-text="actLive.length || acts.list.length"></span> <span x-text="pl(actLive.length || acts.list.length, 'attività', 'attività')"></span></b>
+    <span class="acts-pill-bar" x-show="actLive.length"><span class="bar"><span class="bar-fill" :style="'width:' + Math.round(actSum.done / Math.max(1, actSum.total) * 100) + '%'"></span></span></span>
+    <span class="small" x-show="actLive.length"><span x-text="actSum.done"></span> <span>di</span> <span x-text="actSum.total"></span></span>
+    <span class="mut">▴</span>
+  </button>
+  <div class="acts-card" x-show="acts.open">
+    <div class="acts-head" @click="actOpen(false)" title="Riduci">
+      <span class="spinner" x-show="actLive.length"></span>
+      <b x-show="actLive.length"><span>Attività in corso</span> · <span x-text="actLive.length"></span></b>
+      <b x-show="!actLive.length">Attività concluse</b>
+      <span class="sp"></span><button class="acts-clear" x-show="acts.list.some(a => a.finished)" @click.stop="actClear()" title="Toglie dalla barra le attività concluse">Togli le concluse</button><span class="mut">▾</span>
+    </div>
+    <div class="acts-list">
+      <template x-for="a in acts.list" :key="a.job">
+        <div class="acts-item" :class="acts.detail === a.job ? 'open' : ''">
+          <div class="acts-row" @click="actToggle(a)" title="Mostra il dettaglio">
+            <div class="acts-title"><span class="t-ok" x-show="a.finished && !a.failed">✓</span><span class="t-warn" x-show="a.finished && a.failed">!</span>
+              <b><span x-text="actLabel(a)"></span> <span x-text="actName(a)" translate="no"></span></b>
+              <span class="acts-count" x-show="!a.finished"><span x-text="a.done"></span> <span>di</span> <span x-text="a.total"></span></span>
+              <button class="acts-x" @click.stop="actDismiss(a)" :title="a.finished ? 'Togli dalla barra' : 'Togli dalla barra: il lavoro continua'">✕</button>
+            </div>
+            <div class="bar" x-show="!a.finished"><div class="bar-fill" :style="'width:' + Math.round(a.done / Math.max(1, a.total) * 100) + '%'"></div></div>
+            <div class="acts-sub">
+              <span x-show="!a.finished && a.current" x-text="a.current" translate="no"></span>
+              <span x-show="!a.finished && !a.current && a.waiting">in coda</span>
+              <span x-show="a.finished">conclusa</span>
+              <span class="t-ok" x-show="a.ok">· ✓ <span x-text="a.ok"></span></span>
+              <span class="t-err" x-show="a.failed">· ✕ <span x-text="a.failed"></span></span>
+            </div>
+          </div>
+          <template x-if="acts.detail === a.job">
+          <div class="acts-detail">
+            <template x-for="(o,i) in acts.rows" :key="a.job + i">
+              <div class="acts-site"><span class="dot" :class="o.state === 'done' ? (o.ok ? 'ok' : 'err') : (o.state === 'running' ? 'warn' : 'mut')"></span>
+                <b x-text="o.site_name" translate="no"></b> <span :class="o.state === 'done' && !o.ok ? 't-err' : 'mut'" x-text="actRowText(o, a.op)"></span></div>
+            </template>
+            <div class="small mut" x-show="!acts.rows.length">…</div>
+          </div>
+          </template>
+        </div>
+      </template>
+    </div>
+  </div>
+</div>
 
 <div class="toast" x-show="toast" x-text="toast" x-transition></div>
 </body>
