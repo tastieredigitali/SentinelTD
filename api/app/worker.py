@@ -2001,7 +2001,8 @@ async def update_site(ctx, site_id: int, manual: bool = False):
             pass
     if manual:
         await _set_upd_status(redis, site_id, "running", "aggiornamento in corso")
-    await activity.update_state(redis, site_id, "running", "aggiornamento in corso")
+    _act_jobs = await activity.update_state(redis, site_id, "running", "aggiornamento in corso")
+    outcome["act_jobs"] = _act_jobs
     owned_context = updating_server.set(server)
     deadline_token = None
     if _relay_cycle:
@@ -2030,7 +2031,7 @@ async def update_site(ctx, site_id: int, manual: bool = False):
                                   outcome["parts"] or None)
         # barra delle attivita' (2.62.0): fallito se qualcosa e' fallito o il sito non ha risposto
         _txt = outcome["text"] or "aggiornamento concluso"
-        await activity.update_state(redis, site_id, "done", _txt,
+        await activity.update_state(redis, site_id, "done", _txt, jobs=_act_jobs,
                                     ok=not outcome.get("failed") and not re.search(r"non risponde|interrott|non riuscit", _txt))
 
 
@@ -2630,6 +2631,10 @@ async def _update_site(ctx, site_id: int, manual: bool, outcome: dict):
         outcome["text"] = ", ".join(_parts)
         outcome["parts"] = _parts
         outcome["failed"] = _n_fail
+        # Barra delle attivita': gli aggiornamenti sono fatti adesso. Quello che segue (foto della
+        # home dopo l'attesa, confronto, email) dura anche piu' di un minuto, e la barra restava su
+        # "in corso" con gli aggiornamenti gia' installati (2.62.2).
+        await activity.update_state(ctx["redis"], site_id, "done", outcome["text"], ok=not _n_fail, jobs=outcome.get("act_jobs"))
 
         # controllo visivo DOPO: solo se qualcosa e' cambiato davvero sul sito
         visual = None
@@ -3476,6 +3481,13 @@ async def act_run(ctx, job: str):
             log.exception("Attivita' %s (%s), riga %s", job, meta.get("op"), key)
             res = {"ok": False, "error": str(ex)[:300]}
         await activity.set_row(redis, job, key, {**res, "state": "done", "error": clean_error(res.get("error"))})
+    if meta.get("op") == "align":
+        # Ha solo preso gli zip e avviato le installazioni, che nella barra hanno la loro riga: se
+        # e' andato tutto bene la sua riga "conclusa" accanto a "Installazione... in coda" faceva
+        # credere che fosse finito tutto (2.62.2). Con un errore resta, per farlo vedere.
+        st = await activity.status(redis, job, results=False)
+        if st and st["finished"] and not st["failed"]:
+            await activity.dismiss(redis, job)
 
 
 class WorkerSettings:

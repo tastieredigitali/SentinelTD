@@ -2954,5 +2954,6 @@
   "Connettore {0} in installazione su {1} {2}: l'avanzamento è in basso a destra": "Connector {0} wird auf {1} {2} installiert: der Fortschritt steht unten rechts",
   "insieme:": "zusammen:",
   "Togli le concluse": "Abgeschlossene entfernen",
-  "Toglie dalla barra le attività concluse": "Entfernt die abgeschlossenen Vorgänge aus der Leiste"
+  "Toglie dalla barra le attività concluse": "Entfernt die abgeschlossenen Vorgänge aus der Leiste",
+  "in attesa: su questo sito sta già girando un aggiornamento": "wartet: auf dieser Website läuft bereits ein Update"
 }

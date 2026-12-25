@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.62.2 — La barra si accorge subito che un aggiornamento è finito
+
+### Fixed
+- **La barra restava su "in coda" con gli aggiornamenti già installati**, e si chiudeva solo dopo
+  un minuto o più. Due cause: la riga si chiudeva alla fine di tutto il giro, cioè dopo la foto
+  della home (che aspetta 30 secondi), il confronto e l'email; e con due attività sullo stesso
+  sito (Porta all'ultima del parco con due prodotti) il giro in attesa del suo turno riscriveva
+  "in attesa" anche sulla riga di quello che stava lavorando. Ora la riga si chiude appena gli
+  aggiornamenti sono installati, e chi aspetta non tocca le righe degli altri.
+- Un secondo pacchetto per lo stesso sito non viene più dato per fatto dal giro del primo: lo
+  chiude il giro che lo installa davvero.
+
+### Changed
+- Sotto ogni attività la barra scrive cosa sta succedendo ("aggiornamento in corso", "in attesa:
+  sullo stesso server sta lavorando un altro sito") invece del solo "in coda".
+- "Porta all'ultima del parco": finita senza errori esce dalla barra da sola. Restano le
+  installazioni che ha avviato, che sono il lavoro vero; prima la sua riga "conclusa" accanto a
+  "Installazione… in coda" faceva pensare che fosse finito tutto. Con un errore resta.
+
 ## 2.62.1 — I pulsanti delle righe tornano al loro posto
 
 ### Fixed

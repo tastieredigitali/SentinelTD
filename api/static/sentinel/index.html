@@ -2824,8 +2824,9 @@
             </div>
             <div class="bar" x-show="!a.finished"><div class="bar-fill" :style="'width:' + Math.round(a.done / Math.max(1, a.total) * 100) + '%'"></div></div>
             <div class="actbar-sub">
-              <span x-show="!a.finished && a.current" x-text="a.current" translate="no"></span>
-              <span x-show="!a.finished && !a.current && a.waiting">in coda</span>
+              <span x-show="!a.finished && a.current && a.total > 1" x-text="a.current" translate="no"></span>
+              <span x-show="!a.finished && a.note" x-text="(a.current && a.total > 1 ? '· ' : '') + a.note"></span>
+              <span x-show="!a.finished && !a.current && !a.note && a.waiting">in coda</span>
               <span x-show="a.finished">conclusa</span>
               <span class="t-ok" x-show="a.ok">· ✓ <span x-text="a.ok"></span></span>
               <span class="t-err" x-show="a.failed">· ✕ <span x-text="a.failed"></span></span>

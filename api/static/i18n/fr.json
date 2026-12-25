@@ -2954,5 +2954,6 @@
   "Connettore {0} in installazione su {1} {2}: l'avanzamento è in basso a destra": "Connecteur {0} en cours d'installation sur {1} {2} : la progression est en bas à droite",
   "insieme:": "ensemble :",
   "Togli le concluse": "Retirer les terminées",
-  "Toglie dalla barra le attività concluse": "Retire de la barre les activités terminées"
+  "Toglie dalla barra le attività concluse": "Retire de la barre les activités terminées",
+  "in attesa: su questo sito sta già girando un aggiornamento": "en attente : une mise à jour tourne déjà sur ce site"
 }

@@ -95,6 +95,8 @@ async def status(redis, job: str, results: bool = True) -> dict | None:
         "failed": sum(1 for x in rows if x.get("state") == "done" and not x.get("ok")),
         "retrying": count("retry"), "waiting": count("waiting") + count("queued"), "running": len(running),
         "current": (running[0].get("site_name") or "") if running else "",
+        # cosa sta succedendo adesso, a parole: del sito in lavorazione, o del primo che aspetta
+        "note": next((x.get("message") or "" for x in running + [x for x in rows if x.get("state") == "waiting"] if x.get("message")), ""),
         "finished": finished,
     }
     if results:
@@ -128,18 +130,31 @@ async def follow_updates(redis, job: str, site_ids: list[int]) -> None:
         await redis.expire(f"act:upd:{sid}", TTL)
 
 
-async def update_state(redis, site_id: int, state: str, text: str = "", ok: bool = True) -> None:
-    """Chiamata da update_site a ogni passo. Senza attivita' che seguono il sito non fa niente."""
+async def update_state(redis, site_id: int, state: str, text: str = "", ok: bool = True, jobs: list | None = None) -> list:
+    """Chiamata da update_site a ogni passo. Senza attivita' che seguono il sito non fa niente.
+    Ritorna le attivita' aggiornate. jobs: solo queste, invece di tutte quelle che seguono il sito.
+    update_site passa a "done" quelle che seguivano il sito quando il giro e' partito: un'attivita'
+    arrivata a giro gia' avviato (un secondo pacchetto per lo stesso sito) la chiude il giro dopo,
+    che e' quello che installa davvero il suo zip (2.62.2)."""
     try:
-        jobs = [_s(j) for j in await redis.smembers(f"act:upd:{site_id}")]
+        key = f"act:upd:{site_id}"
+        if jobs is None:
+            jobs = [_s(j) for j in await redis.smembers(key)]
         for job in jobs:
+            if state == "waiting":
+                # un secondo giro che aspetta il suo turno sullo stesso sito non deve rimettere "in
+                # attesa" la riga dell'attivita' che sta gia' lavorando (o ha finito): 2.62.2
+                cur = (await rows_of(redis, job)).get(str(site_id)) or {}
+                if cur.get("state") in ("running", "done"):
+                    continue
             await set_row(redis, job, site_id, {"state": state, "ok": bool(ok) if state == "done" else False,
                                                 "message": text if (state != "done" or ok) else "",
                                                 "error": text if (state == "done" and not ok) else ""})
         if jobs and state == "done":
-            await redis.delete(f"act:upd:{site_id}")
+            await redis.srem(key, *jobs)
+        return jobs
     except Exception:  # noqa: BLE001
-        pass          # la barra non deve mai fermare un aggiornamento
+        return jobs or []          # la barra non deve mai fermare un aggiornamento
 
 
 from contextlib import asynccontextmanager  # noqa: E402

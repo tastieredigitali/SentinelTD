@@ -144,6 +144,41 @@ class ActivityTests(unittest.IsolatedAsyncioTestCase):
         # un sito fuori da ogni attivita' non scrive niente e non da' errori
         await activity.update_state(self.redis, 999, "done", "x")
 
+    async def test_second_package_for_the_same_site_is_closed_by_its_own_run(self):
+        # 2.62.2: Porta all'ultima del parco con due prodotti sullo stesso sito. Il giro gia' partito
+        # per il primo non chiude anche il secondo, il cui zip arriva dopo e lo installa il giro dopo
+        a = await self.site("Vendolo", cms="joomla")
+        first = await activity.start(self.redis, "package", [{"key": a, "site_id": a, "site_name": "Vendolo"}], name="TD Forms 1.1.4")
+        await activity.follow_updates(self.redis, first["job"], [a])
+        run1 = await activity.update_state(self.redis, a, "running", "aggiornamento in corso")
+        second = await activity.start(self.redis, "package", [{"key": a, "site_id": a, "site_name": "Vendolo"}], name="TD SEO 1.2.20")
+        await activity.follow_updates(self.redis, second["job"], [a])
+        await activity.update_state(self.redis, a, "done", "1 aggiornato", jobs=run1)
+        self.assertTrue((await activity.status(self.redis, first["job"]))["finished"])
+        self.assertFalse((await activity.status(self.redis, second["job"]))["finished"])
+        run2 = await activity.update_state(self.redis, a, "running", "aggiornamento in corso")
+        self.assertEqual(run2, [second["job"]])
+        await activity.update_state(self.redis, a, "done", "1 aggiornato", jobs=run2)
+        self.assertTrue((await activity.status(self.redis, second["job"]))["finished"])
+
+    async def test_a_waiting_run_does_not_hide_the_one_at_work(self):
+        # 2.62.2: due attivita' sullo stesso sito. Il secondo giro aspetta il suo turno e lo scrive
+        # ogni minuto: la riga del primo, che sta lavorando, restava "in coda" fino alla fine
+        a = await self.site("Vendolo", cms="joomla")
+        one = await activity.start(self.redis, "package", [{"key": a, "site_id": a, "site_name": "Vendolo"}], name="TD Forms 1.1.4")
+        await activity.follow_updates(self.redis, one["job"], [a])
+        run1 = await activity.update_state(self.redis, a, "running", "aggiornamento in corso")
+        two = await activity.start(self.redis, "package", [{"key": a, "site_id": a, "site_name": "Vendolo"}], name="TD SEO 1.2.20")
+        await activity.follow_updates(self.redis, two["job"], [a])
+        await activity.update_state(self.redis, a, "waiting", "in attesa: su questo sito sta già girando un aggiornamento")
+        st1, st2 = await activity.status(self.redis, one["job"]), await activity.status(self.redis, two["job"])
+        self.assertEqual((st1["running"], st1["note"]), (1, "aggiornamento in corso"))
+        self.assertEqual((st2["waiting"], st2["note"]), (1, "in attesa: su questo sito sta già girando un aggiornamento"))
+        # aggiornamenti fatti: la riga si chiude subito, e il giro che aspetta non la riapre
+        await activity.update_state(self.redis, a, "done", "1 aggiornato", jobs=run1)
+        await activity.update_state(self.redis, a, "waiting", "in attesa: su questo sito sta già girando un aggiornamento")
+        self.assertTrue((await activity.status(self.redis, one["job"]))["finished"])
+
     async def test_update_of_one_site_carries_its_name(self):
         a = await self.site("Alfa")
         async with self.sessions() as s:
@@ -177,6 +212,16 @@ class ActivityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows["tdforms"]["message"], "compreso nello zip di pkg_tdforms 1.1.3")
         self.assertEqual(rows["rotto"]["error"], "Pacchetto non ottenuto da Avanti: Timeout")
         self.assertEqual(low, low)
+        self.assertEqual([x["job"] for x in await activity.listing(self.redis)], [out["job"]])   # con un errore resta nella barra
+
+        # tutto riuscito: esce dalla barra da sola, restano le installazioni che ha avviato
+        ok = await rplugins.align({"cms": "joomla", "items": [
+            {"type": "component", "slug": "com_tdforms", "name": "TD Forms", "top": "1.1.3", "top_site_id": top, "top_site": "Avanti"}]})
+        with patch.object(rpackages, "harvest_package", harvest), \
+                patch.object(rpackages, "apply_package", AsyncMock(return_value={"queued": 1})):
+            await worker.act_run(self.ctx, ok["job"])
+        self.assertNotIn(ok["job"], [x["job"] for x in await activity.listing(self.redis)])
+        self.assertTrue((await activity.status(self.redis, ok["job"]))["finished"])               # il riquadro di Estensioni la legge ancora
 
         with self.assertRaises(HTTPException):
             await rplugins.align({"items": []})
