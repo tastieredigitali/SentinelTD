@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.61.1 — Un pacchetto Joomla conta un prodotto solo (connettore Joomla 1.46.0)
+
+### Fixed
+- **I prodotti Joomla "non all'ultima del parco" venivano contati due o tre volte.** TD Forms
+  indietro su un sito compariva come com_tdforms, plugin tdforms e pkg_tdforms: tre prodotti nel
+  conto di Dashboard, cartelle, elenco siti e nel numero in alto di Estensioni. Ora componente,
+  plugin, moduli e pacchetto dello stesso pkg_ contano una volta. Nell'elenco di Estensioni le
+  righe restano tutte, una per estensione.
+- Nella riga di "Da tenere d'occhio" il prodotto prende il nome del pacchetto ("TD Forms") e non
+  quello del componente ("com_tdforms").
+
+### Changed
+- **Connettore Joomla 1.46.0**: per ogni estensione dice di quale pacchetto fa parte. Finché un
+  sito ha un connettore più vecchio, o se le estensioni sono state installate una per una senza
+  il pacchetto, il pannello le unisce per nome (com_tdforms, tdforms e pkg_tdforms hanno lo stesso
+  nome senza il prefisso): il conto è giusto da subito per i prodotti che si chiamano allo stesso
+  modo, e diventa esatto per tutti man mano che arriva il connettore nuovo.
+
 ## 2.61.0 — I prodotti non all'ultima del parco si vedono in Dashboard, cartelle ed elenco siti
 
 ### Added

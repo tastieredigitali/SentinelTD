@@ -409,7 +409,7 @@ final class Tdpanopticon extends CMSPlugin
         // --- estensioni installate: mappa extension_id -> [name, version corrente] ---
         $installed = [];
         $q = $db->getQuery(true)
-            ->select($db->quoteName(['extension_id', 'name', 'type', 'element', 'folder', 'manifest_cache']))
+            ->select($db->quoteName(['extension_id', 'name', 'type', 'element', 'folder', 'manifest_cache', 'package_id']))
             ->from($db->quoteName('#__extensions'));
         $db->setQuery($q);
         foreach ($db->loadObjectList() as $row) {
@@ -429,6 +429,7 @@ final class Tdpanopticon extends CMSPlugin
                 'element' => $row->element,
                 'version' => $ver,
                 'author'  => $author,
+                'package_id' => (int) ($row->package_id ?? 0),
             ];
         }
 
@@ -558,6 +559,10 @@ final class Tdpanopticon extends CMSPlugin
                 'update'  => $has,
                 // segnala se l'update non e' scaricabile per download key mancante
                 'dlkey_missing' => ($has && !empty($dlkeyMissing[$eid])),
+                // 1.46.0: il pacchetto (pkg_) di cui fa parte. Componente e plugin di uno stesso
+                // pacchetto sono un prodotto solo: il pannello li conta una volta
+                'pkg' => ($ext['package_id'] > 0 && isset($installed[$ext['package_id']]) && $installed[$ext['package_id']]['type'] === 'package')
+                    ? (string) $installed[$ext['package_id']]['element'] : '',
             ];
         }
 

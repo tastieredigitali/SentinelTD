@@ -527,7 +527,13 @@ function sentinel() {
     // "non all'ultima del parco" da sistemare: senza aggiornamento proposto (quello lo fa il giro),
     // non bloccata e non "senza licenza". Lo stesso conto di Dashboard, cartelle ed elenco siti.
     fxTodo(r) { return !!(r.behind && !r.update && !r.locked && !r.nolicense); },
-    fxCount(st) { return this.fx.rows.filter(r => r.cms === this.fx.cms && (st === 'update' ? (r.update && !r.locked && !r.nolicense) : st === 'behind' ? this.fxTodo(r) : st === 'failed' ? r.failed : st === 'manual' ? (r.manual && !r.nolicense) : st === 'nolicense' ? r.nolicense : 0)).length; },
+    fxCount(st) {
+      // "non all'ultima del parco" conta i prodotti, come la Dashboard: su Joomla componente,
+      // plugin e pacchetto di uno stesso pkg_ sono un prodotto solo (le righe sotto restano tutte)
+      if (st === 'behind') return new Set(this.fx.rows.filter(r => r.cms === this.fx.cms && this.fxTodo(r)).map(r => r.site_id + '|' + (r.product || (r.type + ':' + r.slug)))).size;
+      return this._fxCount(st);
+    },
+    _fxCount(st) { return this.fx.rows.filter(r => r.cms === this.fx.cms && (st === 'update' ? (r.update && !r.locked && !r.nolicense) : st === 'behind' ? this.fxTodo(r) : st === 'failed' ? r.failed : st === 'manual' ? (r.manual && !r.nolicense) : st === 'nolicense' ? r.nolicense : 0)).length; },
     // "senza licenza": vale per il prodotto su tutto il parco (stesso CMS); Sentinel non lo riprova
     // finche' non togli il segno o non carichi in Pacchetti uno zip piu' nuovo
     async fxNoLic(r, on) {

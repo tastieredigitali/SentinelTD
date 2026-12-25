@@ -91,6 +91,18 @@ def _same(e: Extension, x: Site) -> tuple:
     return (x.cms, major, e.type, e.slug, name)
 
 
+def _product(e: Extension, x: Site) -> str:
+    """Chiave del prodotto, per contare una volta sola le estensioni che arrivano insieme.
+    Joomla: componente, plugin e pacchetto di uno stesso pkg_ sono un prodotto solo (com_tdforms,
+    il plugin tdforms e pkg_tdforms contavano tre). Vale il pacchetto dichiarato dal connettore
+    (1.46.0); dove non c'e' (connettore piu' vecchio, estensioni installate una per una) il nome
+    senza il prefisso del tipo."""
+    import re
+    if x.cms != "joomla":
+        return f"{e.type}:{e.slug}"
+    return re.sub(r"^(com|pkg|mod|plg|lib|tpl|file)_", "", (getattr(e, "parent", "") or e.slug or "").lower())
+
+
 async def _fleet_rows(s: AsyncSession) -> list[dict]:
     """Tutte le estensioni di tutti i siti attivi, dall'ultimo controllo (nessuna chiamata ai
     siti): una riga per sito ed estensione. "top" = la versione piu' alta installata nel parco
@@ -113,7 +125,7 @@ async def _fleet_rows(s: AsyncSession) -> list[dict]:
             locks[x.id] = x.locked_set
         out.append({
             "site_id": x.id, "site": x.name, "cms": x.cms, "type": e.type, "slug": e.slug,
-            "name": e.name or e.slug, "current": e.current_version or "",
+            "name": e.name or e.slug, "current": e.current_version or "", "product": _product(e, x),
             "new": (e.new_version or "") if e.update_available else "",
             "update": bool(e.update_available), "locked": f"{e.type}:{e.slug}" in locks[x.id],
             "failed": e.update_failed_at is not None,
@@ -143,11 +155,21 @@ async def behind(s: AsyncSession = Depends(get_session)):
     """Prodotti non all'ultima versione del parco, per Dashboard, cartelle ed elenco dei siti
     (2.61.0): quanti in tutto, quanti per sito, e i prodotti con piu' siti indietro."""
     rows = [r for r in await _fleet_rows(s) if r["todo"]]
+    # un prodotto per sito, non una riga per estensione: vedi _product
+    per_site: dict[tuple, list] = {}
+    for r in rows:
+        per_site.setdefault((r["site_id"], r["cms"], r["product"]), []).append(r)
     sites: dict[str, int] = {}
     prods: dict[tuple, dict] = {}
-    for r in rows:
-        sites[str(r["site_id"])] = sites.get(str(r["site_id"]), 0) + 1
-        p = prods.setdefault((r["cms"], r["type"], r["slug"], r["name"]), {"cms": r["cms"], "name": r["name"], "sites": 0})
+    for (sid, cms, product), group in per_site.items():
+        sites[str(sid)] = sites.get(str(sid), 0) + 1
+        # il nome del pacchetto se c'e' ("TD Forms"), altrimenti quello della prima estensione
+        name = next((g["name"] for g in group if g["type"] == "package"), group[0]["name"])
+        p = prods.setdefault((cms, product), {"cms": cms, "name": name, "sites": 0, "_pkg": False})
         p["sites"] += 1
+        if not p["_pkg"] and any(g["type"] == "package" for g in group):
+            p["name"], p["_pkg"] = name, True
     top = sorted(prods.values(), key=lambda p: (-p["sites"], p["name"].lower()))
-    return {"total": len(rows), "sites": sites, "products": top[:3], "more": max(0, len(top) - 3)}
+    for p in top:
+        p.pop("_pkg")
+    return {"total": len(per_site), "sites": sites, "products": top[:3], "more": max(0, len(top) - 3)}

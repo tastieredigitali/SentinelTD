@@ -5,7 +5,7 @@ Sentinel TD talks to each website through a small connector installed on the sit
 | Platform | Source | Current version |
 |---|---|---|
 | WordPress | `wordpress/td-panopticon/` | 2.43.1 |
-| Joomla 4/5/6 | `joomla/plg_system_tdpanopticon/` | 1.45.0 |
+| Joomla 4/5/6 | `joomla/plg_system_tdpanopticon/` | 1.46.0 |
 
 The internal identifiers (`td-panopticon` folder, `tdpanopticon` Joomla element, REST
 namespace `tdpanopticon/v1`, token option name) are kept from the original project name
@@ -91,6 +91,9 @@ what the site sends *out*.
   (`wp-content/uploads/sentinel-backups-<32 hex>/`, saved in the option `tdpanop_backup_dirname`).
   With the fixed name the zips could be downloaded by guessing their name on servers that ignore
   `.htaccess` (Nginx). The old `sentinel-backups/` folder is renamed at the first update or restore.
+- Joomla 1.46.0: each extension in the status carries `pkg`, the element of the `pkg_` package it
+  belongs to (empty if none). The panel uses it to count a package once instead of once per
+  extension.
 - Joomla 1.45.0: new task `package` (`extype`, `slug`): answers with the installable zip of an
   installed extension, rebuilt from its manifest (files go back where the manifest looks for
   them; language files of languages not installed on that site are left out and removed from the

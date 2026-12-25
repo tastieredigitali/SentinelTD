@@ -124,6 +124,38 @@ class FleetExtensionsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(p["name"], p["sites"]) for p in out["products"]], [("com_tdseo", 2), ("com_solo", 1)])
         self.assertEqual(out["more"], 0)
 
+    async def test_joomla_package_counts_once_not_once_per_extension(self):
+        # 2.61.1: com_tdforms, il plugin tdforms e pkg_tdforms contavano tre prodotti indietro
+        top = await fixtures.SchedulerTests.add_site(self, status="ok", cms="joomla")
+        a = await fixtures.SchedulerTests.add_site(self, status="ok", cms="joomla")     # connettore 1.46: dice il pacchetto
+        b = await fixtures.SchedulerTests.add_site(self, status="ok", cms="joomla")     # connettore vecchio, senza la riga del pkg_
+        wp = await fixtures.SchedulerTests.add_site(self, status="ok", cms="wp")
+        wp2 = await fixtures.SchedulerTests.add_site(self, status="ok", cms="wp")
+        def trio(sid, v, parent="", pkg=True, consent="2.0"):
+            rows = [Extension(site_id=sid, type="component", name="com_tdforms", slug="com_tdforms", current_version=v, parent=parent),
+                    Extension(site_id=sid, type="plugin", name="System - TD Forms", slug="tdforms", current_version=v, parent=parent),
+                    # nome diverso dal pacchetto: lo lega solo il connettore nuovo
+                    Extension(site_id=sid, type="plugin", name="TD Consent FAB", slug="tdconsentfab", current_version=consent,
+                              parent="pkg_tdconsent" if parent else ""),
+                    Extension(site_id=sid, type="package", name="TD Consent", slug="pkg_tdconsent", current_version=consent)]
+            if pkg:
+                rows.append(Extension(site_id=sid, type="package", name="TD Forms", slug="pkg_tdforms", current_version=v))
+            return rows
+        async with self.sessions() as s:
+            s.add_all(trio(top, "1.1.2", "pkg_tdforms") + trio(a, "1.1.1", "pkg_tdforms", consent="1.0") + trio(b, "1.1.1", pkg=False))
+            # WordPress: plugin e tema con lo stesso nome restano due prodotti
+            s.add_all([Extension(site_id=wp, type=t, name="Astra", slug="astra", current_version="2.0") for t in ("plugin", "theme")])
+            s.add_all([Extension(site_id=wp2, type=t, name="Astra", slug="astra", current_version="1.0") for t in ("plugin", "theme")])
+            await s.commit()
+        async with self.sessions() as s:
+            out = await rplugins.behind(s)
+            rows = (await rplugins.fleet(s))["rows"]
+        self.assertEqual(sum(1 for r in rows if r["todo"] and r["site_id"] in (a, b)), 7)     # le righe restano tutte
+        self.assertEqual(out["sites"], {str(a): 2, str(b): 1, str(wp2): 2})                  # TD Forms + TD Consent; TD Forms; plugin + tema
+        self.assertEqual(out["total"], 5)
+        self.assertEqual([(p["name"], p["sites"]) for p in out["products"]], [("TD Forms", 2), ("Astra", 1), ("Astra", 1)])
+        self.assertEqual(out["more"], 1)
+
     async def test_rows_and_highest_version_in_the_fleet(self):
         a = await fixtures.SchedulerTests.add_site(self, status="ok", cms="wp")
         b = await fixtures.SchedulerTests.add_site(self, status="ok", cms="wp")

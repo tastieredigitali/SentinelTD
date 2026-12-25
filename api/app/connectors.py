@@ -972,6 +972,7 @@ async def apply_status(session: AsyncSession, site: Site, force: bool = False) -
                 new_version=enew[:40],
                 update_available=is_upd,
                 dlkey_missing=bool(e.get("dlkey_missing", False)),
+                parent=str(e.get("pkg") or "")[:190],
                 update_failed_at=failed_at,
                 update_failed_version=failed_ver,
                 update_manual=failed_manual,

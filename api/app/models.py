@@ -190,6 +190,8 @@ class Extension(Base):
     update_available: Mapped[bool] = mapped_column(Boolean, default=False)
     # update disponibile ma non scaricabile: manca la download key/licenza (Joomla)
     dlkey_missing: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Joomla (connettore 1.46.0): il pacchetto pkg_ di cui l'estensione fa parte, vuoto se nessuno
+    parent: Mapped[str] = mapped_column(String(190), default="", server_default="")
 
     # cooldown auto-update: se un update fallisce (es. licenza mancante) non riprovare
     # ogni ora. Si riprova solo dopo AUTOUPDATE_RETRY_DAYS o se esce una versione nuova.

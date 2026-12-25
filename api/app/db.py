@@ -251,6 +251,8 @@ async def run_migrations(conn) -> None:
             "ON CONFLICT (key) DO UPDATE SET value = '1'"
         ))
 
+    # 2.61.1: pacchetto Joomla di cui un'estensione fa parte
+    await conn.execute(text("ALTER TABLE extensions ADD COLUMN IF NOT EXISTS parent VARCHAR(190) NOT NULL DEFAULT ''"))
     # 2.60.0: pacchetti anche per Joomla
     await conn.execute(text("ALTER TABLE packages ADD COLUMN IF NOT EXISTS cms VARCHAR(10) NOT NULL DEFAULT 'wp'"))
     await conn.execute(text("ALTER TABLE packages ADD COLUMN IF NOT EXISTS covers TEXT NOT NULL DEFAULT '[]'"))

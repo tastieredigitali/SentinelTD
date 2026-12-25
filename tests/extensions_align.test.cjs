@@ -81,3 +81,14 @@ test('non all\'ultima del parco: stesso conto in Estensioni, Dashboard, cartelle
   a.behind = { total: 0, sites: {}, products: [], more: 0 };
   assert.equal(a.attentionAll.filter(x => x.kind === 'vio').length, 0);
 });
+
+test('Joomla: componente, plugin e pacchetto dello stesso pkg_ contano un prodotto solo', () => {
+  const a = app();
+  a.fx.cms = 'joomla';
+  a.fx.rows = [row({ slug: 'com_tdforms', product: 'tdforms' }), row({ type: 'plugin', slug: 'tdforms', product: 'tdforms' }),
+    row({ type: 'package', slug: 'pkg_tdforms', product: 'tdforms' }), row({ site_id: 2, slug: 'com_tdforms', product: 'tdforms' }),
+    row({ slug: 'com_tdseo', product: 'tdseo' })];
+  assert.equal(a.fxCount('behind'), 3);          // TD Forms su due siti + TD SEO, non cinque
+  a.fx.state = 'behind';
+  assert.equal(a.fxRows.length, 5);              // nell'elenco le righe ci sono tutte
+});
