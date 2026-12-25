@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.61.2 — Estensioni: una riga per prodotto e sito
+
+### Fixed
+- **In Estensioni un pacchetto Joomla compariva ancora due o tre volte per sito** (com_tdforms,
+  il plugin tdforms, pkg_tdforms), anche se il numero in alto e la Dashboard lo contavano già una
+  volta. Ora l'elenco mostra una riga per prodotto e sito, col nome del pacchetto ("TD Forms") e,
+  sotto, quante estensioni arrivano insieme (passandoci sopra: quali, con la versione). Tra le
+  righe unite si vede quella messa peggio: fallita, poi da aggiornare, poi indietro. Il conto
+  "N di M" segue le righe mostrate. WordPress non cambia.
+- Cercando il nome del pacchetto ("td forms") si trovano anche le sue estensioni.
+- Col connettore Joomla 1.46.0 le estensioni senza pacchetto non vengono più unite per nome:
+  due estensioni del core che si chiamano uguale restano due righe.
+
 ## 2.61.1 — Un pacchetto Joomla conta un prodotto solo (connettore Joomla 1.46.0)
 
 ### Fixed

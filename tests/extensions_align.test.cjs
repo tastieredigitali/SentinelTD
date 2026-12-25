@@ -90,5 +90,34 @@ test('Joomla: componente, plugin e pacchetto dello stesso pkg_ contano un prodot
     row({ slug: 'com_tdseo', product: 'tdseo' })];
   assert.equal(a.fxCount('behind'), 3);          // TD Forms su due siti + TD SEO, non cinque
   a.fx.state = 'behind';
-  assert.equal(a.fxRows.length, 5);              // nell'elenco le righe ci sono tutte
+  assert.equal(a.fxRows.length, 3);              // dalla 2.61.2 anche l'elenco: una riga per prodotto e sito
+});
+
+test('Estensioni: una riga per prodotto e sito, col nome del pacchetto (2.61.2)', () => {
+  const a = app();
+  a.fx.cms = 'joomla'; a.fx.state = 'behind';
+  a.fx.rows = [
+    row({ slug: 'com_tdforms', name: 'com_tdforms', product: 'tdforms' }),
+    row({ type: 'plugin', slug: 'tdforms', name: 'System - TD Forms', product: 'tdforms' }),
+    row({ type: 'package', slug: 'pkg_tdforms', name: 'TD Forms', product: 'tdforms', update: true }),   // lo propone Joomla: fuori dal filtro
+    row({ site_id: 2, site: 'Altro', slug: 'com_tdforms', name: 'com_tdforms', product: 'tdforms' }),
+    row({ site_id: 2, site: 'Altro', type: 'plugin', slug: 'tdforms', name: 'System - TD Forms', product: 'tdforms' }),
+    row({ slug: 'com_solo', name: 'com_solo', product: 'component:com_solo' }),
+    row({ cms: 'wp', type: 'plugin', slug: 'astra', name: 'Astra', product: 'plugin:astra' }),
+  ];
+  const rows = a.fxRows;
+  assert.equal(rows.map(r => r.site_id + ':' + r.slug).join(' '), '1:com_solo 2:com_tdforms 1:com_tdforms');   // per nome, poi per sito (Altro, Sito)
+  assert.equal(rows[1].parts.length, 2);
+  assert.equal(rows.map(r => r.name).join('|'), 'com_solo|com_tdforms|TD Forms');   // sito 1: nome del pacchetto anche se la sua riga e' fuori dal filtro
+  assert.equal(rows.length, a.fxCount('behind'));           // elenco e numero in alto dicono lo stesso
+  a.fx.state = '';
+  assert.equal(a.fxFiltered.length, 3);                       // tutte: tdforms sito 1, tdforms sito 2, com_solo
+  assert.equal(a.fxFiltered.find(r => r.site_id === 1 && r.product === 'tdforms').name, 'TD Forms');
+  assert.equal(a.fxFiltered.find(r => r.site_id === 1 && r.product === 'tdforms').slug, 'pkg_tdforms');   // la riga da aggiornare
+  assert.equal(a.fxCmsCount('joomla'), 3);
+  a.fx.q = 'td forms';
+  assert.equal(a.fxFiltered.length, 2);                       // TD Forms sui due siti, com_solo no
+  assert.equal(a.fxFiltered.find(r => r.site_id === 1).parts.length, 3);   // anche com_tdforms, trovato dal nome del pacchetto
+  a.fx.q = ''; a.fx.cms = 'wp';
+  assert.equal(a.fxFiltered.length, 1); assert.equal(a.fxFiltered[0].parts, undefined);
 });

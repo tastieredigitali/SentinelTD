@@ -1160,7 +1160,7 @@
                   <thead><tr><th class="sortable" @click="tSort('fx','name')">Estensione<span x-text="tMark('fx','name')"></span></th><th class="sortable" @click="tSort('fx','site')">Sito<span x-text="tMark('fx','site')"></span></th><th class="sortable hide-m" @click="tSort('fx','type')">Tipo<span x-text="tMark('fx','type')"></span></th><th class="sortable" @click="tSort('fx','cur')">Installata<span x-text="tMark('fx','cur')"></span></th><th class="sortable" @click="tSort('fx','avail')">Disponibile<span x-text="tMark('fx','avail')"></span></th><th class="sortable hide-m" @click="tSort('fx','top')">Più alta nel parco<span x-text="tMark('fx','top')"></span></th></tr></thead>
                   <tbody>
                     <template x-for="r in fxRows.slice(0, 500)" :key="r.site_id+'|'+r.type+'|'+r.slug">
-                      <tr><td><div class="name" x-text="r.name" translate="no"></div><div class="url mono" x-text="r.slug"></div></td>
+                      <tr><td><div class="name" x-text="r.name" translate="no"></div><div class="url mono" x-text="r.slug"></div><div class="small mut" x-show="r.parts" :title="(r.parts||[]).join('\n')"><span x-text="(r.parts||[]).length"></span> <span>estensioni insieme</span></div></td>
                         <td><a :href="'#/site/'+r.site_id+'/ext'" x-text="r.site" translate="no"></a></td>
                         <td class="hide-m"><span class="badge" x-text="r.type"></span></td>
                         <td><span class="mono" x-text="r.current||'—'"></span> <span class="badge" x-show="r.locked" title="Bloccato alla versione installata">🔒</span> <span class="badge err" x-show="r.failed">fallito</span></td>

@@ -92,15 +92,21 @@ def _same(e: Extension, x: Site) -> tuple:
 
 
 def _product(e: Extension, x: Site) -> str:
-    """Chiave del prodotto, per contare una volta sola le estensioni che arrivano insieme.
-    Joomla: componente, plugin e pacchetto di uno stesso pkg_ sono un prodotto solo (com_tdforms,
-    il plugin tdforms e pkg_tdforms contavano tre). Vale il pacchetto dichiarato dal connettore
-    (1.46.0); dove non c'e' (connettore piu' vecchio, estensioni installate una per una) il nome
-    senza il prefisso del tipo."""
+    """Chiave del prodotto, per contare e mostrare una volta sola le estensioni che arrivano
+    insieme. Joomla: componente, plugin e pacchetto di uno stesso pkg_ sono un prodotto solo
+    (com_tdforms, il plugin tdforms e pkg_tdforms contavano tre). Col connettore 1.46.0 vale il
+    pacchetto che dichiara lui, e chi non ha un pacchetto resta da solo; con uno piu' vecchio il
+    nome senza il prefisso del tipo."""
     import re
     if x.cms != "joomla":
         return f"{e.type}:{e.slug}"
-    return re.sub(r"^(com|pkg|mod|plg|lib|tpl|file)_", "", (getattr(e, "parent", "") or e.slug or "").lower())
+    strip = lambda v: re.sub(r"^(com|pkg|mod|plg|lib|tpl|file)_", "", (v or "").lower())  # noqa: E731
+    parent = getattr(e, "parent", "") or ""
+    if parent or e.type == "package" or _vkey(x.connector_version or "0") < _vkey("1.46.0"):
+        return strip(parent or e.slug)
+    # connettore nuovo e nessun pacchetto: due estensioni del core con lo stesso nome (com_content
+    # e il plugin content) non sono un prodotto solo
+    return f"{e.type}:{e.slug}"
 
 
 async def _fleet_rows(s: AsyncSession) -> list[dict]:

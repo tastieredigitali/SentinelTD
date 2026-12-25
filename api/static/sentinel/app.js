@@ -466,12 +466,26 @@ function sentinel() {
       try { const r = await this.api('/api/plugins/fleet'); if (r.ok) { this.fx.rows = (await r.json()).rows || []; this.fx.loaded = true; } }
       finally { this.fx.busy = false; }
     },
+    // Una riga per prodotto e sito: su Joomla componente, plugin, moduli e pacchetto di uno stesso
+    // pkg_ arrivano insieme (2.61.2). Si vede la riga messa peggio, col nome del pacchetto.
+    // nome del pacchetto per sito e prodotto ("TD Forms"), anche quando la sua riga e' fuori dal filtro
+    get fxPkgName() { const m = {}; for (const r of this.fx.rows) if (r.type === 'package' && r.product) m[r.site_id + '|' + r.product] = r.name; return m; },
+    fxGroup(rows) {
+      const by = new Map(), pk = this.fxPkgName, score = r => (r.failed ? 8 : 0) + (r.update ? 4 : 0) + (r.behind ? 2 : 0) + (r.type === 'package' ? 1 : 0) + (r.type === 'component' ? 0.5 : 0);
+      for (const r of rows) { const k = r.site_id + '|' + r.cms + '|' + (r.product || (r.type + ':' + r.slug)); by.has(k) ? by.get(k).push(r) : by.set(k, [r]); }
+      return [...by.values()].map(g => {
+        const rep = g.reduce((a, b) => score(b) > score(a) ? b : a), name = pk[rep.site_id + '|' + rep.product];
+        if (g.length === 1 && !name) return rep;
+        return { ...rep, name: name || rep.name, parts: g.length > 1 ? g.map(r => r.slug + ' ' + (r.current || '—')) : undefined };
+      });
+    },
     get fxFiltered() {
-      const f = this.fx, q = (f.q || '').trim().toLowerCase(), v = (f.ver || '').trim();
-      return this.fx.rows.filter(r => (!f.type || r.type === f.type) && (!f.cms || r.cms === f.cms)
+      const f = this.fx, q = (f.q || '').trim().toLowerCase(), v = (f.ver || '').trim(), pk = this.fxPkgName;
+      // il nome del pacchetto vale per tutte le sue estensioni: "td forms" trova anche com_tdforms
+      return this.fxGroup(this.fx.rows.filter(r => (!f.type || r.type === f.type) && (!f.cms || r.cms === f.cms)
         && (!f.state || (f.state === 'update' ? (r.update && !r.locked && !r.nolicense) : f.state === 'behind' ? this.fxTodo(r) : f.state === 'current' ? (!r.update && !r.behind) : f.state === 'failed' ? r.failed : f.state === 'locked' ? r.locked : f.state === 'nolicense' ? r.nolicense : f.state === 'manual' ? (r.manual && !r.nolicense) : true))
         && (!v || (r.current || '').startsWith(v))
-        && (!q || r.name.toLowerCase().includes(q) || r.slug.toLowerCase().includes(q) || r.site.toLowerCase().includes(q)));
+        && (!q || r.name.toLowerCase().includes(q) || r.slug.toLowerCase().includes(q) || r.site.toLowerCase().includes(q) || (pk[r.site_id + '|' + r.product] || '').toLowerCase().includes(q))));
     },
     get fxRows() {
       if (this.tsort.fx) return this.tSorted('fx', this.fxFiltered);
@@ -481,7 +495,7 @@ function sentinel() {
     get fxTypes() { return [...new Set(this.fx.rows.filter(r => r.cms === this.fx.cms).map(r => r.type))].sort(); },
     // divisa per CMS: WordPress e Joomla non si mescolano mai (neanche nel confronto)
     fxCms(c) { if (this.fx.cms === c) return; this.fx.cms = c; this.fx.type = ''; },
-    fxCmsCount(c) { return this.fx.rows.filter(r => r.cms === c).length; },
+    fxCmsCount(c) { return this.fxGroup(this.fx.rows.filter(r => r.cms === c)).length; },
     get fxDirty() { const f = this.fx; return !!(f.q || f.type || f.state || f.ver || this.tsort.fx); },
     fxReset() { Object.assign(this.fx, { q: '', type: '', state: '', ver: '' }); const t = { ...this.tsort }; delete t.fx; this.tsort = t; },
     // Plugin e temi WordPress rimasti indietro senza un aggiornamento proposto (licenza scaduta,

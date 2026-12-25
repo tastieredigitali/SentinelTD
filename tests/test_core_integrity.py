@@ -124,6 +124,26 @@ class FleetExtensionsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(p["name"], p["sites"]) for p in out["products"]], [("com_tdseo", 2), ("com_solo", 1)])
         self.assertEqual(out["more"], 0)
 
+    async def test_joomla_new_connector_does_not_merge_by_name_without_package(self):
+        # 2.61.2: col connettore 1.46.0 chi non ha un pacchetto resta da solo (com_content e il
+        # plugin content non sono un prodotto); con uno piu' vecchio si unisce per nome
+        new = await fixtures.SchedulerTests.add_site(self, status="ok", cms="joomla")
+        old = await fixtures.SchedulerTests.add_site(self, status="ok", cms="joomla")
+        async with self.sessions() as s:
+            (await s.get(Site, new)).connector_version = "1.46.0"
+            (await s.get(Site, old)).connector_version = "1.45.0"
+            for sid in (new, old):
+                s.add_all([Extension(site_id=sid, type="component", name="com_content", slug="com_content", current_version="5.4"),
+                           Extension(site_id=sid, type="plugin", name="content", slug="content", current_version="5.4"),
+                           Extension(site_id=sid, type="plugin", name="tdforms", slug="tdforms", current_version="1", parent="pkg_tdforms"),
+                           Extension(site_id=sid, type="package", name="TD Forms", slug="pkg_tdforms", current_version="1")])
+            await s.commit()
+        async with self.sessions() as s:
+            rows = (await rplugins.fleet(s))["rows"]
+        prod = lambda sid: sorted(r["product"] for r in rows if r["site_id"] == sid)  # noqa: E731
+        self.assertEqual(prod(new), ["component:com_content", "plugin:content", "tdforms", "tdforms"])
+        self.assertEqual(prod(old), ["content", "content", "tdforms", "tdforms"])
+
     async def test_joomla_package_counts_once_not_once_per_extension(self):
         # 2.61.1: com_tdforms, il plugin tdforms e pkg_tdforms contavano tre prodotti indietro
         top = await fixtures.SchedulerTests.add_site(self, status="ok", cms="joomla")
