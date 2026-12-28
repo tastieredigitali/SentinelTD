@@ -4,8 +4,9 @@ Il 28/10/2026 l'aggiornamento del core di un sito e' rimasto appeso sul download
 Sentinel aspettava 180 secondi, poi riprovava da REST mentre il sito stava ancora aggiornando:
 WordPress rispondeva "[locked]" e il motivo vero (PHP fermato da php-fpm a 300 secondi) spariva.
 Ora: si aspetta piu' del limite del server, e se la richiesta e' arrivata a PHP senza esito
-(nessuna risposta, 502/504) si riporta questo, senza secondo tentativo e senza altri aggiornamenti
-su quel sito nello stesso giro."""
+(nessuna risposta, 502/504) si riporta questo, senza passare da REST e senza altri aggiornamenti
+su quel sito nello stesso giro. Dalla 2.62.3, dopo un 502 arrivato presto, si rilegge il sito e si
+riprova una volta se la versione e' rimasta quella vecchia."""
 import json
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -34,7 +35,9 @@ class UpdateOneTests(unittest.IsolatedAsyncioTestCase):
 
         real = httpx.AsyncClient
         with patch.object(worker.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw)), \
-             patch("app.settings_store.get_operational_settings", AsyncMock(return_value={"pre_update_backup": True})):
+             patch("app.settings_store.get_operational_settings", AsyncMock(return_value={"pre_update_backup": True})), \
+             patch.object(connectors, "fetch_status", AsyncMock(side_effect=httpx.ConnectError("giu'"))), \
+             patch.object(worker, "GATEWAY_PAUSE", 0):
             res = await worker._update_one(site(), "core", "wordpress", "7.1.4")
         return res, calls
 
@@ -83,6 +86,62 @@ class UpdateOneTests(unittest.IsolatedAsyncioTestCase):
     async def test_old_connector_adds_no_note(self):
         res, _c = await self.update(lambda request: httpx.Response(200, text="0"))
         self.assertNotIn("Primo tentativo", res["error"])
+
+    async def gateway(self, answers, versions, etype="plugin", took=0.0):
+        """Il backend risponde `answers` in fila; a ogni rilettura il sito dichiara `versions`."""
+        calls, answers, versions = [], list(answers), list(versions)
+        clock = [100.0]
+
+        def handler(request: httpx.Request):
+            calls.append("ajax" if request.url.path.endswith("admin-ajax.php") else "rest")
+            clock[0] += took
+            a = answers.pop(0)
+            return httpx.Response(a) if isinstance(a, int) else httpx.Response(200, json=a)
+
+        async def status(s, force=False, **kw):
+            v = versions.pop(0)
+            if v is None:
+                raise httpx.ConnectError("giu'")
+            exts = [{"type": "plugin", "slug": "altro", "current": "1"}]
+            if v:
+                exts.append({"type": "plugin", "slug": "joinchat", "current": v})
+            return {"cms": "wp", "core": {"current": v}, "extensions": exts}
+
+        real = httpx.AsyncClient
+        with patch.object(worker.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw)), \
+             patch("app.settings_store.get_operational_settings", AsyncMock(return_value={"pre_update_backup": True})), \
+             patch.object(worker.time, "monotonic", lambda: clock[0]), \
+             patch.object(connectors, "fetch_status", status), patch.object(worker, "GATEWAY_PAUSE", 0):
+            res = await worker._update_one(site(), etype, "joinchat" if etype == "plugin" else "wordpress", "6.4.7")
+        return res, calls
+
+    async def test_quick_502_and_old_version_is_retried_once(self):
+        # 28/12/2026, Obiettivo Immobiliare: al secondo tentativo passa
+        res, calls = await self.gateway([502, {"ok": True, "new": "6.4.7", "backup": "c.zip"}], ["6.4.6"], took=6)
+        self.assertEqual((calls, res["ok"], res["new"], res["backup"]), (["ajax", "ajax"], True, "6.4.7", "c.zip"))
+
+    async def test_502_but_the_update_went_through(self):
+        res, calls = await self.gateway([502], ["6.4.7"])
+        self.assertEqual((calls, res["ok"], res["confirmed"]), (["ajax"], True, "HTTP 502"))
+
+    async def test_502_twice_says_how_long_and_which_version(self):
+        res, calls = await self.gateway([502, 502], ["6.4.6", "6.4.6"], took=6)
+        self.assertEqual(calls, ["ajax", "ajax"])               # una volta sola, e niente REST
+        self.assertTrue(res["busy"])
+        self.assertIn("HTTP 502 dopo 6 secondi (PHP è andato in errore o il server era carico), anche al secondo tentativo", res["error"])
+        self.assertIn("la versione è ancora la 6.4.6", res["error"])
+
+    async def test_no_retry_when_php_may_still_be_working(self):
+        for answers, versions, kw in (([502], ["6.4.6"], {"took": 60}), ([504], ["6.4.6"], {"took": 5}),
+                                      ([502], [None], {}), ([502], [""], {}), ([502], ["6.4.6"], {"etype": "core"})):
+            res, calls = await self.gateway(answers, versions, **kw)
+            self.assertEqual(calls, ["ajax"], (answers, versions, kw))
+            self.assertFalse(res["ok"])
+            self.assertTrue(res["busy"])
+        res, _c = await self.gateway([502], ["6.4.6"], took=60)
+        self.assertIn("dopo 60 secondi (di solito il limite di tempo", res["error"])
+        res, _c = await self.gateway([502], [""])
+        self.assertIn("non risulta più installato", res["error"])
 
     async def update_405(self, current):
         """Backend e REST rispondono 405; alla rilettura il sito dichiara `current`."""

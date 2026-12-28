@@ -1596,17 +1596,13 @@ def _http_error_text(ex: Exception) -> str:
 RECHECK_PAUSE = 5.0   # secondi prima di rileggere il sito dopo un errore HTTP
 
 
-async def _done_anyway(site: Site, ext_type: str, slug: str, expected: str, why: str) -> dict | None:
-    """Dopo un errore HTTP all'aggiornamento si rilegge il sito: se l'elemento e' gia' alla
-    versione attesa l'aggiornamento c'e' stato, solo l'esito non e' arrivato.
-
-    26/11/2026, Ascom Servizi Belluno: Code Snippets 4.1.0 -> 4.1.1 fatto dal connettore (copia
-    creata, plugin aggiornato), ma il server ha risposto 405 a tutte e due le richieste e
-    Sentinel ha avvisato "non riuscito"."""
-    if site.cms != "wp" or not expected or ext_type not in ("plugin", "theme", "core"):
+async def _version_now(site: Site, ext_type: str, slug: str, pause: float) -> str | None:
+    """Versione che il sito dichiara adesso, riletta dopo una pausa. None = non si e' potuta
+    leggere; "" = il sito risponde ma l'elemento non c'e' piu'."""
+    if site.cms != "wp" or ext_type not in ("plugin", "theme", "core"):
         return None
     try:
-        await asyncio.sleep(RECHECK_PAUSE)
+        await asyncio.sleep(pause)
         from . import connectors as _conn   # dal modulo: e' quello che i test sostituiscono
         st = await _conn.fetch_status(site, force=True)
     except Exception:  # noqa: BLE001
@@ -1614,14 +1610,72 @@ async def _done_anyway(site: Site, ext_type: str, slug: str, expected: str, why:
     if not isinstance(st, dict):
         return None
     if ext_type == "core":
-        now = str((st.get("core") or {}).get("current") or "")
-    else:
-        now = next((str(e.get("current") or "") for e in (st.get("extensions") or [])
-                    if isinstance(e, dict) and e.get("type") == ext_type and e.get("slug") == slug), "")
-    if now.strip() != expected.strip():
+        return str((st.get("core") or {}).get("current") or "").strip() or None
+    exts = [e for e in (st.get("extensions") or []) if isinstance(e, dict)]
+    if not exts:
         return None
+    return next((str(e.get("current") or "").strip() for e in exts
+                 if e.get("type") == ext_type and e.get("slug") == slug), "")
+
+
+def _confirmed(expected: str, why: str) -> dict:
     return {"ok": True, "error": "", "new": expected, "noop": False, "message": "", "manual": False, "reason": "",
             "backup": "", "backup_error": "", "confirmed": why}
+
+
+async def _done_anyway(site: Site, ext_type: str, slug: str, expected: str, why: str) -> dict | None:
+    """Dopo un errore HTTP all'aggiornamento si rilegge il sito: se l'elemento e' gia' alla
+    versione attesa l'aggiornamento c'e' stato, solo l'esito non e' arrivato.
+
+    26/11/2026, Ascom Servizi Belluno: Code Snippets 4.1.0 -> 4.1.1 fatto dal connettore (copia
+    creata, plugin aggiornato), ma il server ha risposto 405 a tutte e due le richieste e
+    Sentinel ha avvisato "non riuscito"."""
+    if not expected:
+        return None
+    now = await _version_now(site, ext_type, slug, RECHECK_PAUSE)
+    return _confirmed(expected, why) if now == expected.strip() else None
+
+
+GATEWAY_PAUSE = 30.0   # secondi prima di rileggere il sito dopo un 502/504
+GATEWAY_FAST = 25.0    # un 502 entro questo tempo: PHP e' caduto, non sta ancora lavorando
+
+
+async def _post_with_gateway_retry(send, site: Site, ext_type: str, slug: str, expected: str):
+    """Manda l'aggiornamento. Dopo un 502/504 aspetta e rilegge il sito: se e' alla versione attesa
+    l'aggiornamento c'e' stato; se e' rimasta quella vecchia riprova UNA volta. Ritorna la
+    risposta del sito, oppure direttamente l'esito (dict).
+
+    28/12/2026, Obiettivo Immobiliare Belluno: 502 dopo meno di 8 secondi su Joinchat, e un minuto
+    dopo lo stesso aggiornamento fatto a mano e' passato.
+    Si riprova solo dopo un 502 arrivato presto e se il sito ha dichiarato la versione vecchia:
+    dopo un'attesa lunga (o un 504) PHP puo' essere ancora al lavoro dietro il proxy, e un secondo
+    aggiornamento si accavallerebbe. Il core mai: WordPress lo tiene bloccato 15 minuti."""
+    for attempt in (1, 2):
+        t0 = time.monotonic()
+        r = await send()
+        if r.status_code not in (502, 504):
+            return r
+        took = time.monotonic() - t0
+        why = (f"il server del sito ha risposto HTTP {r.status_code} dopo {round(took)} {'secondo' if round(took) == 1 else 'secondi'} "
+               + ("(PHP è andato in errore o il server era carico)" if took < GATEWAY_FAST
+                  else "(di solito il limite di tempo di PHP o del proxy)")
+               + (", anche al secondo tentativo" if attempt == 2 else ""))
+        now = await _version_now(site, ext_type, slug, GATEWAY_PAUSE)
+        if now is None or not expected:
+            return _busy_result(site, ext_type, why)
+        if now == expected.strip():
+            return _confirmed(expected, f"HTTP {r.status_code}")
+        if now == "":
+            return {"ok": False, "new": "", "busy": True,
+                    "error": f"{why}: riletto il sito, l'elemento non risulta più installato. Controllalo a mano. "
+                             f"Il resto degli aggiornamenti di questo sito passa al prossimo giro."}
+        if attempt == 1 and r.status_code == 502 and took < GATEWAY_FAST and ext_type in ("plugin", "theme"):
+            log.warning("UPDATE '%s' (id=%s): %s %s, sul sito c'e' ancora la %s: secondo tentativo",
+                        site.name, site.id, slug, why, now)
+            continue
+        return {"ok": False, "new": "", "busy": True,
+                "error": f"{why}: riletto il sito, la versione è ancora la {now}. "
+                         f"Il resto degli aggiornamenti di questo sito passa al prossimo giro."}
 
 
 def backup_on(site: Site, global_on: bool) -> bool:
@@ -1670,23 +1724,22 @@ async def _update_one(site: Site, ext_type: str, slug: str, expected: str = "", 
                 # 2) se il connettore e' vecchio (risponde "0") o admin-ajax non e' raggiungibile,
                 #    il percorso REST di sempre.
                 # 3) MA se la richiesta e' arrivata a PHP e non e' tornato l'esito (nessuna risposta
-                #    in tempo, 502/504 del server), niente REST: l'aggiornamento e' gia' partito.
+                #    in tempo, 502/504 del server), niente REST: vedi _post_with_gateway_retry.
                 d = None
                 first = ""   # com'e' andato il tentativo dal backend, se non e' stato quello buono
                 try:
                     # senza seguire i redirect: un 301/302 trasforma il POST in GET e i dati si
                     # perdono per strada; il connettore rispondeva "type non valido" e l'aggiornamento
                     # risultava fallito senza esserci mai stato. Redirect = si passa al percorso REST.
-                    ra = await client.post(
+                    ra = await _post_with_gateway_retry(lambda: client.post(
                         f"{site.url.rstrip('/')}/wp-admin/admin-ajax.php",
-                        params={"action": "tdpanop_update", "_": cb},
+                        params={"action": "tdpanop_update", "_": int(time.time())},
                         headers=headers,
                         data={"type": ext_type, "slug": slug, "expected": expected or "", "backup": backup_flag, **extra},
                         follow_redirects=False,
-                    )
-                    if ra.status_code in (502, 504):
-                        return _busy_result(site, ext_type, f"il server del sito ha fermato PHP a metà (HTTP {ra.status_code}, "
-                                                            f"di solito il limite di tempo di php-fpm)")
+                    ), site, ext_type, slug, expected)
+                    if isinstance(ra, dict):
+                        return ra
                     if ra.status_code == 200:
                         try:
                             ja = ra.json()

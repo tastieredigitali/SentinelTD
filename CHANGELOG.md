@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.62.3 — Dopo un 502 Sentinel rilegge il sito e riprova
+
+### Changed
+- **WordPress, risposta 502 o 504 durante un aggiornamento:** Sentinel aspetta 30 secondi e rilegge
+  la versione sul sito. Se è quella nuova, l'aggiornamento risulta riuscito. Se è rimasta la
+  vecchia e il 502 era arrivato entro 25 secondi, riprova una volta sola.
+- Non riprova quando PHP potrebbe essere ancora al lavoro: 502 arrivato tardi, 504, sito che non
+  risponde alla rilettura. E mai per il core.
+- **Il messaggio dice dopo quanti secondi è arrivato l'errore e che versione c'è sul sito.** Prima
+  dava sempre la colpa al limite di tempo di php-fpm, anche con un errore dopo pochi secondi.
+
 ## 2.62.2 — La barra si accorge subito che un aggiornamento è finito
 
 ### Fixed
