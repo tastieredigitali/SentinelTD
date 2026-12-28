@@ -1085,6 +1085,45 @@ async def _wp_get(client: httpx.AsyncClient, site: Site, path: str, qs: str, hea
 
 
 
+class SiteInMaintenance(RuntimeError):
+    """WordPress risponde 503 a tutti: aggiornamento in corso, o morto a meta' (dura 10 minuti)."""
+
+
+JOURNAL_CONNECTOR = {"wp": "2.44.0", "joomla": "1.47.0"}
+
+
+async def fetch_journal(site: Site, minutes: int = 60, timeout: float = 20.0) -> dict:
+    """Diario delle ultime operazioni del connettore e righe recenti del log errori di PHP."""
+    old = f"il connettore di questo sito non tiene ancora il diario: aggiornalo alla {JOURNAL_CONNECTOR.get(site.cms or '', '?')}"
+    if relay.active(site):
+        d = await relay.call(site, "journal", {"minutes": int(minutes)})
+        if d is None:
+            raise RuntimeError(await relay.not_taken_text(site))
+        if "entries" not in d:
+            raise ConnectorTooOld(old)
+        return d
+    headers = _auth_headers(site, "application/json")
+    async with site_client(site, timeout=timeout, follow_redirects=True) as client:
+        if site.cms == "wp":
+            r = await _wp_get(client, site, "journal", f"minutes={int(minutes)}&_={int(time.time())}", headers)
+            if r.status_code == 503 and (r.headers.get("retry-after") or "").strip() == "600":     # wp_maintenance()
+                raise SiteInMaintenance("il sito è in manutenzione: WordPress la toglie da solo entro 10 minuti")
+            if _rest_no_route(r):
+                raise ConnectorTooOld(old)
+        else:
+            r = await client.get(f"{site.url.rstrip('/')}/index.php", headers=headers, params={
+                "option": "com_ajax", "plugin": "tdpanopticon", "group": "system", "format": "json",
+                "task": "journal", "minutes": int(minutes), "_": int(time.time())})
+        raise_for_site(r)
+        d = r.json()
+    if site.cms != "wp" and isinstance(d, dict):
+        d = d.get("data", d)
+        d = d[0] if isinstance(d, list) and d else d
+    if not isinstance(d, dict) or "entries" not in d:
+        raise ConnectorTooOld(old)       # un connettore che non conosce il task risponde con lo stato
+    return d
+
+
 async def fetch_package(site: Site, kind: str, slug: str, max_size: int, timeout: float = 300.0) -> tuple[bytes, str, str]:
     """Zip di un plugin o tema installato sul sito (WordPress, connettore 2.19.0) o di
     un'estensione Joomla ricostruita dal sito (connettore 1.45.0). Ritorna (zip, versione, note):

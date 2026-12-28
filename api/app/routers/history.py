@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .. import journal
 from ..errtext import clean_error
 from ..db import get_session
 from ..models import UpdateHistory
@@ -37,6 +38,7 @@ async def list_history(
         "error": clean_error(r.error),
         "at": r.created_at.isoformat() if r.created_at else None,
         "backup": r.backup_file or "",
+        "journal": journal.load(r.journal),
     } for r in rows]
 
 

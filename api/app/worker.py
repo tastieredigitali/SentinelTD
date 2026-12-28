@@ -28,7 +28,7 @@ from .db import SessionLocal, engine, migrate
 from .models import UpdateHistory, UpdateMonthly, Site, Extension, SiteExpiry, Package
 from .connectors import SLOW_PREFIX, apply_status, fetch_status, _category, wp_rest_url, ConnectorTooOld, schedule_dns_recheck, schedule_pending_recheck, raise_for_site
 from .site_http import site_client, site_headers
-from . import activity, relay
+from . import activity, journal, relay
 from .connectors import CONNECTOR_PREFIX, confirmation_running, start_confirmation, down_kind, needs_confirmation
 from .errtext import clean_error
 from .servers import server_of, acquire as srv_acquire, release as srv_release
@@ -1654,6 +1654,8 @@ async def _post_with_gateway_retry(send, site: Site, ext_type: str, slug: str, e
         t0 = time.monotonic()
         r = await send()
         if r.status_code not in (502, 504):
+            if attempt == 2:
+                r.extensions["td_first"] = why      # cos'era successo al primo: resta nello storico
             return r
         took = time.monotonic() - t0
         why = (f"il server del sito ha risposto HTTP {r.status_code} dopo {round(took)} {'secondo' if round(took) == 1 else 'secondi'} "
@@ -1726,6 +1728,7 @@ async def _update_one(site: Site, ext_type: str, slug: str, expected: str = "", 
                 # 3) MA se la richiesta e' arrivata a PHP e non e' tornato l'esito (nessuna risposta
                 #    in tempo, 502/504 del server), niente REST: vedi _post_with_gateway_retry.
                 d = None
+                retried = ""
                 first = ""   # com'e' andato il tentativo dal backend, se non e' stato quello buono
                 try:
                     # senza seguire i redirect: un 301/302 trasforma il POST in GET e i dati si
@@ -1740,6 +1743,7 @@ async def _update_one(site: Site, ext_type: str, slug: str, expected: str = "", 
                     ), site, ext_type, slug, expected)
                     if isinstance(ra, dict):
                         return ra
+                    retried = ra.extensions.get("td_first", "")
                     if ra.status_code == 200:
                         try:
                             ja = ra.json()
@@ -1776,7 +1780,8 @@ async def _update_one(site: Site, ext_type: str, slug: str, expected: str = "", 
                     except httpx.ReadTimeout:
                         raise
                     except Exception as ex:  # noqa: BLE001
-                        err = _http_error_text(ex)
+                        err = ("il sito ha risposto senza l'esito (pagina vuota o non valida)" if isinstance(ex, json.JSONDecodeError)
+                               else _http_error_text(ex))
                         if isinstance(ex, httpx.HTTPStatusError):
                             ok_now = await _done_anyway(site, ext_type, slug, expected,
                                                         f"HTTP {ex.response.status_code}")
@@ -1785,6 +1790,8 @@ async def _update_one(site: Site, ext_type: str, slug: str, expected: str = "", 
                         return {"ok": False, "error": (err[:300] + note)[:600], "new": ""}
                     if note and isinstance(d, dict) and not d.get("ok") and d.get("error"):
                         d = {**d, "error": str(d["error"]) + note}
+                if retried and isinstance(d, dict):
+                    return {**_result_of(d), "retried": retried}
             else:  # joomla via com_ajax
                 params = {
                     "option": "com_ajax", "plugin": "tdpanopticon", "group": "system",
@@ -2436,8 +2443,17 @@ async def _update_site(ctx, site_id: int, manual: bool, outcome: dict):
                 if res["ok"]:
                     log.info("UPDATE DA PACCHETTO '%s' (id=%s): %s %s -> %s", site.name, site.id, name, current, res["new"])
             else:
+                _t0 = time.monotonic()
                 res = await _update_one(site, etype, slug, expected=(ext.new_version if ext is not None else ""),
                                         **({"tr_wait": tr_fresh_min} if etype == "language" and tr_fresh_min else {}))
+                if not res.get("relay_timeout") and not res.get("manual") and (not res.get("ok") or res.get("confirmed") or res.get("retried")):
+                    # cosa e' successo sul sito, letto dal sito (2.63.0): prima si andava a cercarlo nell'hosting
+                    _j = await journal.collect(site, etype, slug, time.monotonic() - _t0 + 60)
+                    if _j:
+                        res["journal"] = journal.dump(_j)
+                        res["journal_later"] = bool(_j.get("pending"))
+                        if _j["why"] and not res.get("ok"):
+                            res["error"] = f"{res['error']} · Dal diario del sito: {_j['why']}"
             if res.get("relay_timeout"):
                 # modalita' firewall: il sito non ha preso il lavoro (cron del sito fermo, sito giu').
                 # Non e' un aggiornamento fallito: niente storico ne' pausa, si riprova al prossimo giro.
@@ -2587,13 +2603,21 @@ async def _update_site(ctx, site_id: int, manual: bool, outcome: dict):
                 "type": etype, "slug": slug, "backup": res.get("backup") or "",
             })
             # storico (7 giorni): alimenta timeline e dashboard di Sentinel
-            s.add(UpdateHistory(
+            _hist = UpdateHistory(
                 site_id=site.id, site_name=site.name, cms=site.cms,
                 ext_type=etype, ext_name=name, slug=slug,
                 from_version=current or "", to_version=(res["new"] or ""),
-                ok=bool(res["ok"]), error=(res["error"] or "")[:2000],
-                backup_file=(res.get("backup") or "")[:255],
-            ))
+                ok=bool(res["ok"]),
+                error=(res["error"] or (f"riuscito al secondo tentativo; al primo {res['retried']}" if res["ok"] and res.get("retried") else ""))[:2000],
+                backup_file=(res.get("backup") or "")[:255], journal=res.get("journal") or "",
+            )
+            s.add(_hist)
+            if res.get("journal_later"):
+                await s.flush()
+                try:
+                    await ctx["redis"].enqueue_job("journal_later", site.id, _hist.id, etype, slug, _defer_by=journal.LATER)
+                except Exception:  # noqa: BLE001
+                    log.warning("Rilettura del diario non accodata (id=%s)", site.id)
             # rollup mensile (conservato per sempre: alimenta il report mensile in PDF)
             await _roll_monthly(s, site, etype, name, slug, res, frm=current or "")
             if ext is not None:
@@ -3437,6 +3461,22 @@ async def retired_diagnostics_job(ctx, *args):
     return
 
 
+async def journal_later(ctx, site_id: int, hist_id: int, etype: str, slug: str):
+    """Rilegge il diario di un'operazione fallita quando il sito, li' per li', non rispondeva."""
+    async with SessionLocal() as s:
+        site, row = await s.get(Site, site_id), await s.get(UpdateHistory, hist_id)
+        if site is None or row is None or row.journal:
+            return
+        j = await journal.collect(site, etype, slug, journal.LATER + 1800)
+        if not j or j.get("pending"):
+            return
+        row.journal = journal.dump(j)
+        if j["why"] and not row.ok:
+            row.error = f"{(row.error or '').split(' · Dal diario del sito: ')[0]} · Dal diario del sito: {j['why']}"[:2000]
+        await s.commit()
+    log.info("Diario riletto da '%s' (id=%s): %s", site.name, site_id, j["why"] or "niente da aggiungere")
+
+
 # ---------- attivita' lunghe lanciate dal pannello (2.62.0) ----------
 # Rimozione in blocco, check di tutti i siti e "Porta all'ultima del parco" giravano nel browser:
 # chiudendo la pagina si fermavano a meta'. Ora un lavoro del worker per attivita', una riga
@@ -3450,8 +3490,13 @@ async def _act_remove(ctx, meta: dict, key: str, row: dict) -> dict:
         return {"ok": False, "error": "sito non trovato"}
     done, errors, queued = [], [], False
     for it in (meta.get("site_items") or {}).get(str(key)) or []:
+        _t0 = time.monotonic()
         res = await _uninstall_one(site, it["type"], it["slug"])
         label = res.get("name") or it["slug"]
+        if not res.get("ok"):
+            _j = await journal.collect(site, it["type"], it["slug"], time.monotonic() - _t0 + 60)
+            if _j and _j["why"]:
+                res = {**res, "error": f"{clean_error(res.get('error')) or 'errore'} · Dal diario del sito: {_j['why']}"}
         if res.get("ok"):
             done.append(label)
             queued = queued or bool(res.get("queued"))
@@ -3549,7 +3594,7 @@ class WorkerSettings:
                  arq_func(retired_diagnostics_job, name="diag_site", keep_result=0), connector_rollout, plugin_catalog_scan, install_site,
                  arq_func(client_dns_check, keep_result=0), arq_func(relay_rollback, keep_result=0),
                  arq_func(relay_wake, keep_result=0),
-                 arq_func(act_run, timeout=7200, keep_result=0)]   # attivita' lunghe del pannello: fino a 2 ore
+                 arq_func(journal_later, keep_result=0), arq_func(act_run, timeout=7200, keep_result=0)]   # attivita' lunghe del pannello: fino a 2 ore
     cron_jobs = [
         cron(tick, minute=set(range(0, 60, max(1, settings.SCHEDULER_TICK_MINUTES))), run_at_startup=True),
         cron(screenshot_tick, minute=set(range(60)), run_at_startup=True),

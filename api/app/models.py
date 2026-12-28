@@ -373,6 +373,8 @@ class UpdateHistory(Base):
     # copia della versione precedente fatta dal connettore prima dell'aggiornamento (WP 2.26+):
     # nome dello zip sul sito, per il pulsante Ripristina. "" = nessuna copia
     backup_file: Mapped[str] = mapped_column(String(255), default="")
+    # diario del sito letto dopo un esito non riuscito (journal.py), JSON. "" = non letto
+    journal: Mapped[str] = mapped_column(Text, default="", server_default="")
 
 
 class UpdateMonthly(Base):

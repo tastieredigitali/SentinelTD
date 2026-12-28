@@ -105,6 +105,23 @@ async def bulk_check_all(s: AsyncSession = Depends(get_session)):
     return {"job": meta["job"], "total": len(rows)}
 
 
+@router.get("/{site_id}/journal")
+async def site_journal(site_id: int, minutes: int = 1440, s: AsyncSession = Depends(get_session)):
+    """Diario del connettore e log errori di PHP, letti adesso dal sito (scheda Log)."""
+    from .. import journal
+    from ..connectors import fetch_journal
+    from ..errtext import clean_error
+    site = await s.get(Site, site_id)
+    if not site:
+        raise HTTPException(404, "Sito non trovato")
+    try:
+        d = await fetch_journal(site, max(1, min(1440, minutes)))
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, clean_error(str(ex)) or "il sito non risponde")
+    return {"now": d.get("now"), "php": d.get("php") or {},
+            "entries": [{**e, "why": journal.explain(d, e)} for e in d.get("entries") or [] if isinstance(e, dict)]}
+
+
 @router.post("/bulk/update-now")
 async def bulk_update_now(s: AsyncSession = Depends(get_session)):
     """

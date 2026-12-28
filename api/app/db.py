@@ -161,6 +161,7 @@ async def run_migrations(conn) -> None:
     await conn.execute(text("ALTER TABLE sites ADD COLUMN IF NOT EXISTS shot_blocked_at TIMESTAMPTZ NULL"))
     await conn.execute(text("ALTER TABLE sites ADD COLUMN IF NOT EXISTS server_hostname VARCHAR(80) NOT NULL DEFAULT ''"))
     await conn.execute(text("ALTER TABLE sites ADD COLUMN IF NOT EXISTS shot_attempted_at TIMESTAMPTZ NULL"))
+    await conn.execute(text("ALTER TABLE update_history ADD COLUMN IF NOT EXISTS journal TEXT NOT NULL DEFAULT ''"))
     await conn.execute(text("ALTER TABLE update_history ADD COLUMN IF NOT EXISTS backup_file VARCHAR(255) NOT NULL DEFAULT ''"))
     # traduzioni non applicate: in giallo, si riprova (2.46.0)
     await conn.execute(text("ALTER TABLE update_history ADD COLUMN IF NOT EXISTS retry BOOLEAN NOT NULL DEFAULT FALSE"))

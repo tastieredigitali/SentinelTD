@@ -625,7 +625,7 @@ a.statrow:hover .nm { color: var(--acc); }
 
 
 /* ---- segmented control (Mese / Confronta, Lista / Card…) ---- */
-.seg { display: inline-flex; background: var(--panel); border: 1px solid var(--bd-2); border-radius: var(--radius-sm); overflow: hidden; flex: none; }
+.seg { display: inline-flex; background: var(--panel); border: 1px solid var(--bd-2); border-radius: var(--radius-sm); overflow: hidden; flex: none; max-width: 100%; }
 .seg button {
   background: none; border: 0; padding: 7px 14px; color: var(--txt-2); cursor: pointer;
   font-size: 13px; font-weight: 500; white-space: nowrap; line-height: 1.3;
@@ -1376,3 +1376,12 @@ th.sortable:hover { color: var(--txt); }
 .actbar-site { font-size: 12px; padding: 4px 0; overflow-wrap: anywhere; } .actbar-site .dot { display: inline-block; margin-right: 6px; }
 @media (max-width: 700px) { .actbar { right: 12px; bottom: 12px; } }
 .actbar-clear { background: none; border: 0; color: var(--txt-2); cursor: pointer; font: inherit; font-size: 12px; text-decoration: underline; padding: 0; } .actbar-clear:hover { color: var(--txt); }
+
+/* diario del sito (2.63.0) */
+.jr { flex-basis: 100%; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--bd); border-radius: 8px; background: rgba(255,255,255,.02); font-size: 12px; min-width: 0; }
+.jr-t { margin-bottom: 4px; font-size: 13px; } .jr-why { margin-bottom: 6px; overflow-wrap: anywhere; } .jr-env { margin-bottom: 6px; overflow-wrap: anywhere; }
+.jr-step { display: grid; grid-template-columns: 58px minmax(0,1fr) auto; gap: 8px; padding: 2px 0; overflow-wrap: anywhere; }
+.jr-h { margin: 8px 0 4px; font-weight: 600; } .jr-php { padding: 2px 0; overflow-wrap: anywhere; }
+@media (max-width: 700px) {      /* Storico da telefono: i pulsanti sotto, il testo a tutta larghezza */
+  .hist-row { grid-template-columns: 44px minmax(0, 1fr); align-items: start; } .hist-row > .hist-rb { grid-column: 2; justify-self: start; }
+}

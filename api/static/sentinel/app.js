@@ -16,6 +16,7 @@ function sentinel() {
     pendingToken: '', step: 'pwd', user: '', pwd: '', code: '', methods: [], err: '', needs2faSetup: false,
 
     // ---------- data ----------
+    slog: { id: 0, busy: false, error: '', data: null }, jOpen: {},
     sites: [], loading: false, checkAllBusy: false, busy: {}, toast: '', toastTimer: null,
     // barra delle attivita' in corso (2.62.0): l'elenco arriva dal server, la barra lo mostra in ogni pagina
     acts: { list: [], open: (() => { try { const v = localStorage.getItem('acts-open'); return v === null ? (window.innerWidth > 700) : v === '1'; } catch (e) { return false; } })(), detail: '', rows: [] },
@@ -362,7 +363,7 @@ function sentinel() {
       const r = { page: 'dashboard', folder: null, siteId: null, tab: 'overview', clientId: null };
       if (p[0] === 'sites') r.page = 'sites';
       else if (p[0] === 'folder') { r.page = 'sites'; r.folder = decodeURIComponent(p[1] || ''); }
-      else if (p[0] === 'site') { r.page = 'site'; r.siteId = parseInt(p[1]); r.tab = ['overview','ext','history'].includes(p[2]) ? p[2] : 'overview'; }
+      else if (p[0] === 'site') { r.page = 'site'; r.siteId = parseInt(p[1]); r.tab = ['overview','ext','history','log'].includes(p[2]) ? p[2] : 'overview'; }
       else if (p[0] === 'expiries') r.page = 'domain-expiries'; // compatibilità bookmark vecchi
       else if (p[0] === 'domains' || p[0] === 'customers') { r.page = 'domains'; r.clientId = /^\d+$/.test(p[1] || '') ? parseInt(p[1]) : null; }
       else if (['security', 'history', 'settings', 'notifications', 'account', 'domain-expiries', 'component-expiries', 'reports', 'clients', 'stats', 'plugins', 'servers', 'eventlog', 'extensions'].includes(p[0])) r.page = p[0];
@@ -509,6 +510,41 @@ function sentinel() {
       ];
       if (h.error) out.push('Messaggio: ' + h.error);
       if (h.backup) out.push('Copia: ' + h.backup);
+      if (h.journal) out.push(this.jText(h.journal));
+      return out.join('\n');
+    },
+    // ---------- diario del sito (2.63.0) ----------
+    async loadSiteLog() {
+      if (!this.detail) return;
+      const id = this.detail.id;
+      this.slog = { id, busy: true, error: '', data: null };
+      let error = '', data = null;
+      try {
+        const r = await this.api('/api/sites/' + id + '/journal'), d = await r.json().catch(() => ({}));
+        if (r.ok) data = d; else error = d.detail || ('HTTP ' + r.status);
+      } catch (e) { error = 'errore di rete'; }
+      if (this.slog.id === id) this.slog = { id, busy: false, error, data };
+    },
+    jEnv(e) {
+      const v = (e && e.env) || {}, out = ['PHP ' + (v.php || '?') + (v.sapi ? ' ' + v.sapi : ''), 'memoria ' + (v.memory || '?'), 'limite ' + (v.time ? v.time + ' s' : 'nessuno')];
+      if (v.load !== null && v.load !== undefined) out.push('carico ' + v.load);
+      if (v.free) out.push('spazio libero ' + (v.free >= 1024 ? Math.round(v.free / 1024) + ' GB' : v.free + ' MB'));
+      if (v.cron !== null && v.cron !== undefined) out.push('cron in corso');
+      return out.join(' · ');
+    },
+    jEnd(e) {
+      if (e.end === 'done') return (e.ok ? 'finito' : 'non riuscito') + ' in ' + e.took + ' s';
+      return { fatal: 'errore di PHP', exit: 'PHP chiuso prima della fine' }[e.end] || 'interrotto dal server';
+    },
+    jOp(e) { return ({ update: 'Aggiornamento', install: 'Installazione', uninstall: 'Rimozione', rollback: 'Ripristino' })[e.op] || e.op; },
+    jTime(t) { return t ? new Date(t * 1000).toLocaleString(typeof I18n !== 'undefined' ? I18n.locale : undefined) : ''; },
+    // testo semplice del diario, per "Copia dettagli"
+    jText(j) {
+      const out = [];
+      if (j.why) out.push('Dal diario del sito: ' + j.why);
+      if (j.entry) { out.push('Ambiente: ' + this.jEnv(j.entry)); for (const s of j.entry.steps || []) out.push('  +' + s[0] + ' s  ' + s[1] + ' (' + s[2] + ' MB)'); out.push('  ' + this.jEnd(j.entry) + (j.entry.error ? ': ' + j.entry.error : '')); }
+      const l = (j.php && j.php.lines) || [];
+      if (l.length) { out.push('Log errori di PHP:'); for (const x of l) out.push('  ' + this.jTime(x.at) + '  ' + x.text + (x.n > 1 ? ' (×' + x.n + ')' : '')); }
       return out.join('\n');
     },
     copyHist(h) { this.copyText(this.histDetails(h), 'Dettagli copiati'); },

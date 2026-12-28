@@ -26,7 +26,7 @@ function get_stylesheet() { return 'yootheme'; } function get_template() { retur
 function wp_get_theme($slug) { return new class { function exists() { return true; } function get($k) { return 'Old Theme'; } }; }
 function delete_theme($slug) { $GLOBALS['deleted'][] = 'theme:' . $slug; return true; }
 class WP_REST_Request { private $p; function __construct(array $p = []) { $this->p = $p; } function get_param($k) { return $this->p[$k] ?? null; } }
-class WP_REST_Response { public $data; function __construct($d, $s = 200) { $this->data = $d; } }
+class WP_REST_Response { public $data; function __construct($d, $s = 200) { $this->data = $d; } function get_data() { return $this->data; } }
 $connector = realpath(__DIR__ . '/../connectors/wordpress/td-panopticon/td-panopticon.php');
 define('WP_PLUGIN_DIR', $root . '/plugins');
 require $connector;

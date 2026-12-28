@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.63.0 — Il diario del sito: cosa è successo, letto da Sentinel
+
+### Added
+- **Il connettore annota ogni passo mentre lavora** (WordPress 2.44.0, Joomla 1.47.0): copia,
+  scarico, scompattazione, sostituzione dei file, con secondi, memoria, carico del server e spazio
+  libero. Se PHP muore a metà resta scritto dov'era arrivato, e con quale errore.
+- **Quando un aggiornamento o una rimozione non riesce, Sentinel legge il diario da solo** e
+  aggiunge il motivo all'errore, quindi anche nell'email. Nello Storico il pulsante "Cosa è
+  successo" apre i passi e le righe del log errori di PHP; "Copia dettagli" li comprende.
+- **Scheda Log nella pagina del sito:** ultime 10 operazioni ed errori di PHP delle ultime 24 ore,
+  letti al momento. Percorsi del server, chiavi e password vengono tolti prima dell'invio.
+- Se il sito in quel momento non risponde, il diario viene riletto dopo 11 minuti e il motivo
+  arriva nello Storico.
+- Un aggiornamento riuscito al secondo tentativo dice nello Storico cos'era successo al primo.
+
+### Fixed
+- **PHP morto durante la sostituzione di un plugin o di un tema lasciava tutto il sito in
+  manutenzione (503) per 10 minuti**, anche per i visitatori: è WordPress che non toglie il file
+  `.maintenance`. Ora lo toglie il connettore, se l'ha messo la sua operazione. Se invece il
+  processo viene ucciso dal server il connettore non può: Sentinel lo riconosce e lo scrive.
+
+La vecchia diagnostica notturna era stata tolta perché appesantiva gli hosting: qui non c'è
+nessuna scansione e nessuna prova di scrittura, e il log si legge solo quando serve.
+
 ## 2.62.3 — Dopo un 502 Sentinel rilegge il sito e riprova
 
 ### Changed

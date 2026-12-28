@@ -33,6 +33,13 @@ def _host(m: re.Match) -> str:
         return "link"
 
 
+DIARY = " · Dal diario del sito: "       # vedi journal.py
+
+
+def _cut(t: str, n: int) -> str:
+    return t if len(t) <= n else t[:n - 3].rstrip() + "…"
+
+
 def clean_error(msg) -> str:
     """Testo d'errore pulito: entita' decodificate, niente link interi, niente righe di avanzamento."""
     if not msg:
@@ -51,6 +58,10 @@ def clean_error(msg) -> str:
     text = re.sub(r"\s+", " ", " — ".join(out)).strip()
     if re.search(r"PCLZIP_ERR_BAD_FORMAT|incompatible_archive", text) and "spazio" not in text.lower():
         text += " (il file scaricato è incompleto: spesso è lo spazio del sito esaurito)"
+    if DIARY in text:
+        # il motivo letto dal sito e' la parte che serve: si accorcia l'errore davanti, non lui
+        head, _, tail = text.partition(DIARY)
+        return _cut(head, 330) + DIARY + _cut(tail, 420)
     if len(text) > 400:
         text = text[:397].rstrip() + "…"
     return text

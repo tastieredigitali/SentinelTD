@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Sentinel TD Agent
  * Description: Connettore di Sentinel TD: espone stato versioni/update via REST e consente aggiornamenti da remoto. Token e collegamento in Impostazioni → Sentinel TD.
- * Version: 2.43.1
+ * Version: 2.44.0
  * Author: Tastiere Digitali
  *
  * INSTALLAZIONE: carica lo zip da Plugin → Aggiungi nuovo → Carica plugin, poi attiva.
@@ -615,7 +615,244 @@ add_action('rest_api_init', function () {
         'callback' => 'tdpanop_rollback',
         'permission_callback' => 'tdpanop_auth',
     ]);
+    register_rest_route('tdpanopticon/v1', '/journal', [
+        'methods'  => 'GET',
+        'callback' => 'tdpanop_journal',
+        'permission_callback' => 'tdpanop_auth',
+    ]);
 });
+
+/* ---------------------------------------------------------------------------
+ * DIARIO DELLE OPERAZIONI (2.44.0)
+ * Aggiornamento, installazione, rimozione e ripristino annotano ogni passo MENTRE lo fanno. Se PHP
+ * muore a meta' (502, memoria finita, processo fermato dal server) resta scritto dov'era arrivato,
+ * e il pannello lo legge da /journal insieme alle righe del log errori di PHP.
+ * Nessuna scansione e nessuna prova di scrittura: quelle della vecchia diagnostica pesavano sugli
+ * hosting ed erano state tolte apposta. Qui si scrive solo durante un'operazione.
+ * ------------------------------------------------------------------------- */
+if (!defined('TDPANOP_LOG_KEEP')) {
+    define('TDPANOP_LOG_KEEP', 10);              // operazioni conservate
+    define('TDPANOP_LOG_STEPS', 40);             // passi per operazione
+    define('TDPANOP_LOG_TAIL', 131072);          // byte letti in fondo al log di PHP
+}
+
+/** Testo da mandare al pannello: niente percorsi interi del server, niente chiavi o password. */
+function tdpanop_log_clean(string $s, int $max = 500): string
+{
+    $s = str_replace([rtrim(ABSPATH, '/') . '/', rtrim(ABSPATH, '/')], '', $s);
+    $s = (string) preg_replace('/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=-]+/i', '$1 ***', $s);
+    $s = (string) preg_replace('/([\w-]*(?:token|secret|passw(?:or)?d|pwd|api_?key|licen[sc]e|auth|signature)[\w-]*["\']?\s*(?:=>|[=:])\s*["\']?)[^\s"\'&,;)]+/i', '$1***', $s);
+    $s = (string) preg_replace('#(://)[^/\s:@]+:[^/\s@]+@#', '$1***@', $s);
+    if (strlen($s) > $max) {
+        $s = (function_exists('mb_strcut') ? mb_strcut($s, 0, $max, 'UTF-8') : substr($s, 0, $max)) . '…';
+    }
+    return function_exists('wp_check_invalid_utf8') ? wp_check_invalid_utf8($s, true) : $s;
+}
+
+/** L'operazione in corso in questa richiesta (per riferimento), o null. */
+function &tdpanop_log_current()
+{
+    static $cur = null;
+    return $cur;
+}
+
+function tdpanop_log_save(): void
+{
+    $cur = &tdpanop_log_current();
+    if ($cur === null) {
+        return;
+    }
+    $all = get_option('tdpanop_journal', []);
+    $all = is_array($all) ? $all : [];
+    $row = $cur;
+    unset($row['t0']);
+    $all[$cur['id']] = $row;
+    update_option('tdpanop_journal', array_slice($all, -TDPANOP_LOG_KEEP, null, true), false);
+}
+
+function tdpanop_log_step(string $text): void
+{
+    $cur = &tdpanop_log_current();
+    if ($cur === null || count($cur['steps']) >= TDPANOP_LOG_STEPS) {
+        return;
+    }
+    $cur['steps'][] = [round(microtime(true) - $cur['t0'], 1), tdpanop_log_clean($text, 200), (int) round(memory_get_usage(true) / 1048576)];
+    tdpanop_log_save();
+}
+
+/** Esegue un'operazione annotandone i passi. Il diario non deve mai farla fallire. */
+function tdpanop_log_run(string $op, WP_REST_Request $req, callable $fn)
+{
+    $cur = &tdpanop_log_current();
+    if ($cur !== null) {
+        return $fn($req);          // operazione dentro un'altra: i passi vanno in quella
+    }
+    try {
+        $load = function_exists('sys_getloadavg') ? @sys_getloadavg() : false;
+        $free = function_exists('disk_free_space') ? @disk_free_space(WP_CONTENT_DIR) : false;
+        $cron = (float) get_transient('doing_cron');
+        $cur = [
+            'id' => uniqid('', false), 'op' => $op, 't0' => microtime(true), 'at' => time(),
+            'type' => sanitize_key((string) ($req->get_param('type') ?: $req->get_param('kind'))),
+            'slug' => sanitize_text_field((string) ($req->get_param('slug')
+                ?: ($op === 'install' ? ($req->get_file_params()['package']['name'] ?? '') : ''))),
+            'env' => [
+                'php' => PHP_VERSION, 'sapi' => PHP_SAPI, 'memory' => (string) ini_get('memory_limit'),
+                'time' => (int) ini_get('max_execution_time'), 'load' => is_array($load) ? round((float) $load[0], 2) : null,
+                'free' => $free !== false ? (int) round($free / 1048576) : null,
+                'cron' => $cron > 0 && microtime(true) - $cron < 600 ? (int) round(microtime(true) - $cron) : null,
+            ],
+            'steps' => [], 'end' => '', 'ok' => null, 'error' => '',
+        ];
+        register_shutdown_function('tdpanop_log_shutdown');
+        tdpanop_log_hooks();
+        tdpanop_log_step('richiesta arrivata al connettore');
+    } catch (\Throwable $e) {
+        // senza diario, ma l'operazione si fa
+    }
+    try {
+        $r = $fn($req);
+    } catch (\Throwable $e) {
+        tdpanop_log_end('fatal', false, $e->getMessage() . ' (' . $e->getFile() . ':' . $e->getLine() . ')');
+        throw $e;
+    }
+    $d = $r instanceof WP_REST_Response ? (array) $r->get_data() : (is_wp_error($r) ? ['error' => $r->get_error_message()] : (array) $r);
+    tdpanop_log_end('done', !empty($d['ok']), (string) ($d['error'] ?? ''));
+    return $r;
+}
+
+function tdpanop_log_end(string $how, bool $ok, string $error = ''): void
+{
+    $cur = &tdpanop_log_current();
+    if ($cur === null) {
+        return;
+    }
+    $cur['end'] = $how;
+    $cur['ok'] = $ok;
+    $cur['error'] = tdpanop_log_clean($error);
+    $cur['took'] = round(microtime(true) - $cur['t0'], 1);
+    $cur['peak'] = (int) round(memory_get_peak_usage(true) / 1048576);
+    try {
+        tdpanop_log_save();
+    } catch (\Throwable $e) {
+        // il database puo' essere gia' chiuso
+    }
+    $cur = null;
+}
+
+/** PHP si chiude con l'operazione ancora aperta: errore fatale, oppure uscita senza errore. */
+function tdpanop_log_shutdown(): void
+{
+    if (tdpanop_log_current() === null) {
+        return;
+    }
+    // Morto mentre sostituiva plugin o temi: WordPress lascia il file .maintenance e TUTTO il sito
+    // risponde 503 per 10 minuti, anche se nessuno sta piu' lavorando. Si toglie, ma solo se l'ha
+    // messo questa operazione. Il core no: li' i file a meta' sono quelli di WordPress stesso.
+    $cur = tdpanop_log_current();
+    $mf = ABSPATH . '.maintenance';
+    clearstatcache(true, $mf);
+    if (in_array($cur['type'], ['plugin', 'theme'], true) && @is_file($mf) && @filemtime($mf) >= $cur['at'] && @unlink($mf)) {
+        tdpanop_log_step('sito tolto dalla manutenzione lasciata a metà');
+    }
+    $e = error_get_last();
+    if ($e && in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR, E_RECOVERABLE_ERROR], true)) {
+        tdpanop_log_end('fatal', false, strtok((string) $e['message'], "\n") . ' (' . $e['file'] . ':' . $e['line'] . ')');
+    } else {
+        tdpanop_log_end('exit', false);
+    }
+}
+
+/** I passi che fa WordPress per conto suo: scarico, scompatto, copio. */
+function tdpanop_log_hooks(): void
+{
+    add_filter('upgrader_pre_download', function ($reply, $package = '') {
+        tdpanop_log_step('scarico il pacchetto da ' . ((string) wp_parse_url((string) $package, PHP_URL_HOST) ?: 'file locale'));
+        return $reply;
+    }, 1, 2);
+    add_filter('upgrader_source_selection', function ($source) {
+        tdpanop_log_step('sostituisco i file');
+        return $source;
+    }, 1);
+    add_filter('upgrader_pre_install', function ($r) {
+        tdpanop_log_step('pacchetto scompattato');
+        return $r;
+    }, 1);
+    add_filter('upgrader_post_install', function ($r) {
+        tdpanop_log_step('file nuovi al loro posto');
+        return $r;
+    }, 999);
+    add_filter('update_feedback', function ($t) {          // aggiornamento del core
+        if (is_string($t)) {
+            tdpanop_log_step('WordPress: ' . wp_strip_all_tags($t));
+        }
+        return $t;
+    }, 999);
+    add_action('upgrader_process_complete', function () {
+        tdpanop_log_step("WordPress ha concluso, partono i lavori degli altri plugin");
+    }, 1);
+}
+
+/** GET /journal?minutes=60: ultime operazioni e righe recenti del log errori di PHP. */
+function tdpanop_journal(WP_REST_Request $req)
+{
+    $minutes = max(1, min(1440, (int) ($req->get_param('minutes') ?: 60)));
+    $all = get_option('tdpanop_journal', []);
+    return new WP_REST_Response(['ok' => true, 'connector' => TDPANOP_VERSION, 'now' => time(),
+        'entries' => is_array($all) ? array_reverse(array_values($all)) : [],
+        'php' => tdpanop_php_log(time() - $minutes * 60)], 200);
+}
+
+/** Dove PHP scrive gli errori di questo sito: solo i file che si possono leggere. */
+function tdpanop_php_log_files(): array
+{
+    $ini = (string) ini_get('error_log');
+    $out = [];
+    foreach ([($ini !== '' && $ini !== 'syslog' && $ini[0] === '/') ? $ini : '', WP_CONTENT_DIR . '/debug.log', ABSPATH . 'error_log',
+              ABSPATH . 'wp-admin/error_log', ABSPATH . 'php_errorlog', ABSPATH . 'wp-admin/php_errorlog'] as $f) {
+        if ($f !== '' && !in_array($f, $out, true) && @is_file($f) && @is_readable($f)) {
+            $out[] = $f;
+        }
+    }
+    return $out;
+}
+
+/** Ultimi errori dal log di PHP, dal momento $since in poi. Avvisi "notice" e "deprecated" esclusi. */
+function tdpanop_php_log(int $since, ?array $files = null): array
+{
+    $files = $files ?? tdpanop_php_log_files();
+    $root = rtrim(ABSPATH, '/') . '/';
+    $rows = [];
+    foreach ($files as $f) {
+        $h = @fopen($f, 'rb');
+        if (!$h) {
+            continue;
+        }
+        $size = (int) @filesize($f);
+        if ($size > TDPANOP_LOG_TAIL) {
+            fseek($h, -TDPANOP_LOG_TAIL, SEEK_END);
+            fgets($h);                 // prima riga tagliata a meta'
+        }
+        // il log puo' essere di tutto il server: fuori dalla cartella del sito valgono solo le
+        // righe che parlano di questo sito
+        $shared = strpos($f, $root) !== 0;
+        $keep = false;
+        while (($line = fgets($h)) !== false) {
+            if (preg_match('/^\[([^\]]{8,40})\]\s*(.*)$/s', rtrim($line), $m) && ($ts = strtotime($m[1]))) {
+                $keep = $ts >= $since && !preg_match('/PHP (Notice|Deprecated)|^(Notice|Deprecated)/i', $m[2]) && (!$shared || strpos($m[2], $root) !== false);
+                if ($keep) {
+                    $text = tdpanop_log_clean($m[2]);
+                    $rows[$text] = ['at' => $ts, 'text' => $text, 'n' => ($rows[$text]['n'] ?? 0) + 1];
+                }
+            }
+        }
+        fclose($h);
+    }
+    usort($rows, function ($a, $b) { return $a['at'] <=> $b['at']; });
+    return ['files' => array_map(function ($f) use ($root) {
+        return strpos($f, $root) === 0 ? substr($f, strlen($root)) : basename($f);
+    }, $files), 'lines' => array_slice($rows, -30)];
+}
 
 /* ---------------------------------------------------------------------------
  * Integrita' dei file del core.
@@ -1040,6 +1277,11 @@ function tdpanop_backups_list(WP_REST_Request $req)
  * rimette com'era.
  */
 function tdpanop_rollback(WP_REST_Request $req)
+{
+    return tdpanop_log_run('rollback', $req, 'tdpanop_rollback_do');
+}
+
+function tdpanop_rollback_do(WP_REST_Request $req)
 {
     $type = (string) $req->get_param('type');
     $slug = basename((string) $req->get_param('slug'));
@@ -1669,6 +1911,11 @@ function tdpanop_error_text(WP_Error $err): string
 
 function tdpanop_update(WP_REST_Request $req)
 {
+    return tdpanop_log_run('update', $req, 'tdpanop_update_do');
+}
+
+function tdpanop_update_do(WP_REST_Request $req)
+{
     $type = (string) $req->get_param('type');
     $slug = (string) $req->get_param('slug');
     // copia zip prima dell'aggiornamento: il pannello manda backup=0 quando e' spenta in Impostazioni
@@ -1698,6 +1945,7 @@ function tdpanop_update(WP_REST_Request $req)
     $panelExpected = trim((string) $req->get_param('expected'));
 
     // Dati di aggiornamento pronti SENZA distruggere quelli buoni (vedi la funzione).
+    tdpanop_log_step('cerco i dati di aggiornamento');
     tdpanop_prepare_update_data($type, $slug, false);
 
     $skin = new Automatic_Upgrader_Skin();
@@ -1727,7 +1975,9 @@ function tdpanop_update(WP_REST_Request $req)
             }
 
             if ($doBackup) {
-                tdpanop_backup_item('plugin', $slug);   // copia della versione attuale, per il ripristino
+                tdpanop_log_step('copia di sicurezza');
+                $bk = tdpanop_backup_item('plugin', $slug);   // copia della versione attuale, per il ripristino
+                tdpanop_log_step(empty($bk['error']) ? 'copia fatta (' . size_format((int) ($bk['bytes'] ?? 0)) . ')' : 'copia non fatta: ' . $bk['error']);
             }
             $up  = new Plugin_Upgrader($skin);
 
@@ -1798,7 +2048,9 @@ function tdpanop_update(WP_REST_Request $req)
             }
 
             if ($doBackup) {
-                tdpanop_backup_item('theme', $slug);   // copia della versione attuale, per il ripristino
+                tdpanop_log_step('copia di sicurezza');
+                $bk = tdpanop_backup_item('theme', $slug);   // copia della versione attuale, per il ripristino
+                tdpanop_log_step(empty($bk['error']) ? 'copia fatta (' . size_format((int) ($bk['bytes'] ?? 0)) . ')' : 'copia non fatta: ' . $bk['error']);
             }
             $up  = new Theme_Upgrader($skin);
             $res = $up->upgrade($slug);
@@ -2361,6 +2613,11 @@ function tdpanop_license_hint($slug)
  * ------------------------------------------------------------------------- */
 function tdpanop_install(WP_REST_Request $req)
 {
+    return tdpanop_log_run('install', $req, 'tdpanop_install_do');
+}
+
+function tdpanop_install_do(WP_REST_Request $req)
+{
     require_once ABSPATH . 'wp-admin/includes/file.php';
     require_once ABSPATH . 'wp-admin/includes/misc.php';
     require_once ABSPATH . 'wp-admin/includes/plugin.php';
@@ -2620,6 +2877,11 @@ function tdpanop_skin_reason($skin): string
  * Sicurezze: non rimuove se stesso, non rimuove il tema attivo.
  * ------------------------------------------------------------------------- */
 function tdpanop_uninstall(WP_REST_Request $req)
+{
+    return tdpanop_log_run('uninstall', $req, 'tdpanop_uninstall_do');
+}
+
+function tdpanop_uninstall_do(WP_REST_Request $req)
 {
     require_once ABSPATH . 'wp-admin/includes/file.php';
     require_once ABSPATH . 'wp-admin/includes/misc.php';
@@ -3364,6 +3626,9 @@ function tdpanop_relay_run(array $job, string $hub, array $deps = []): array
             if ($r === null) {
                 $r = ($deps['update'] ?? 'tdpanop_update')($req);
             }
+        } elseif ($action === 'journal') {
+            $req->set_param('minutes', (string) (int) ($job['minutes'] ?? 60));
+            $r = tdpanop_journal($req);
         } elseif ($action === 'rollback') {
             $r = tdpanop_rollback($req);
         } elseif ($action === 'uninstall') {

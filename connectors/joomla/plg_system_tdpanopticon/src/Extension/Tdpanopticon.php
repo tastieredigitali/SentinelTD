@@ -8,6 +8,7 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Updater\Updater;
 use Joomla\CMS\Installer\Installer;
 use Joomla\CMS\Installer\InstallerHelper;
+use TastiereDigitali\Plugin\System\Tdpanopticon\Support\Journal;
 use TastiereDigitali\Plugin\System\Tdpanopticon\Support\Packager;
 use TastiereDigitali\Plugin\System\Tdpanopticon\Support\Relay;
 
@@ -333,14 +334,17 @@ final class Tdpanopticon extends CMSPlugin
         $in->set('activate', (int) ($job['activate'] ?? 1));
         $in->set('keep', (int) ($job['keep'] ?? 0));
         $action = (string) ($job['action'] ?? '');
+        if ($action === 'journal') {
+            return $this->doJournal((int) ($job['minutes'] ?? 60));
+        }
         if ($action === 'update') {
-            return $this->doUpdate();
+            return $this->logged('update', fn () => $this->doUpdate());
         }
         if ($action === 'vendorupdate') {
-            return $this->doVendorUpdate();
+            return $this->logged('update', fn () => $this->doVendorUpdate());
         }
         if ($action === 'uninstall') {
-            return $this->doUninstall();
+            return $this->logged('uninstall', fn () => $this->doUninstall());
         }
         if ($action === 'install') {
             $path = (string) ($job['download'] ?? '');
@@ -359,7 +363,7 @@ final class Tdpanopticon extends CMSPlugin
             }
             try {
                 $name = basename((string) ($job['filename'] ?? 'package.zip'));
-                return $this->doInstall(['name' => $name, 'tmp_name' => $tmp, 'error' => 0, 'size' => (int) @filesize($tmp)]);
+                return $this->logged('install', fn () => $this->doInstall(['name' => $name, 'tmp_name' => $tmp, 'error' => 0, 'size' => (int) @filesize($tmp)]));
             } finally {
                 @unlink($tmp);
             }
@@ -367,19 +371,73 @@ final class Tdpanopticon extends CMSPlugin
         return ['ok' => false, 'error' => 'lavoro non disponibile su Joomla: ' . $action, 'new' => ''];
     }
 
+    private ?Journal $journal = null;
+
+    private function journal(): Journal
+    {
+        if ($this->journal === null) {
+            $app = Factory::getApplication();
+            $dir = rtrim((string) $app->get('log_path'), '/');
+            if ($dir === '' || !is_dir($dir) || !is_writable($dir)) {
+                $dir = rtrim((string) $app->get('tmp_path'), '/') ?: sys_get_temp_dir();
+            }
+            $this->journal = new Journal($dir . '/tdpanopticon_journal.php', JPATH_ROOT);
+        }
+        return $this->journal;
+    }
+
+    /** Un'operazione, annotando i passi che fa Joomla (1.47.0). */
+    private function logged(string $op, callable $fn): array
+    {
+        $in = Factory::getApplication()->getInput();
+        try {
+            $j = $this->journal();
+        } catch (\Throwable $e) {
+            return $fn();        // il diario non deve mai fermare un'operazione
+        }
+        try {
+            $disp = Factory::getApplication()->getDispatcher();
+            foreach (['onInstallerBeforePackageDownload' => 'scarico il pacchetto', 'onExtensionBeforeInstall' => 'pacchetto scompattato, installo i file',
+                      'onExtensionBeforeUpdate' => 'pacchetto scompattato, sostituisco i file', 'onExtensionAfterInstall' => 'estensione installata',
+                      'onExtensionAfterUpdate' => 'file nuovi al loro posto', 'onExtensionAfterUninstall' => 'estensione tolta'] as $ev => $text) {
+                $disp->addListener($ev, static function () use ($j, $text) {
+                    $j->step($text);
+                });
+            }
+        } catch (\Throwable $e) {
+            // senza i passi di Joomla, ma l'operazione si fa
+        }
+        $slug = $in->getString('slug', '');
+        if ($slug === '' && $op === 'install') {
+            $f = $in->files->get('package', null, 'raw');
+            $slug = \is_array($f) ? basename((string) ($f['name'] ?? '')) : '';
+        }
+        return $j->run($op, $in->getCmd('extype', ''), $slug, $fn);
+    }
+
+    /** task=journal: ultime operazioni e righe recenti del log errori di PHP. */
+    private function doJournal(int $minutes): array
+    {
+        return ['ok' => true, 'now' => time(), 'entries' => array_reverse(array_values($this->journal()->entries())),
+                'php' => $this->journal()->phpLog(time() - max(1, min(1440, $minutes)) * 60)];
+    }
+
     private function runTask(string $task)
     {
         if ($task === 'update') {
-            return $this->doUpdate();
+            return $this->logged('update', fn () => $this->doUpdate());
         }
         if ($task === 'install') {
-            return $this->doInstall();
+            return $this->logged('install', fn () => $this->doInstall());
         }
         if ($task === 'uninstall') {
-            return $this->doUninstall();
+            return $this->logged('uninstall', fn () => $this->doUninstall());
         }
         if ($task === 'vendorupdate') {
-            return $this->doVendorUpdate();
+            return $this->logged('update', fn () => $this->doVendorUpdate());
+        }
+        if ($task === 'journal') {
+            return $this->doJournal(Factory::getApplication()->getInput()->getInt('minutes', 60));
         }
         if ($task === 'package') {
             return $this->doPackage();

@@ -663,6 +663,7 @@
               <button :class="route.tab==='overview'?'on':''" @click="go('site/'+detail.id)">Panoramica</button>
               <button :class="route.tab==='ext'?'on':''" @click="go('site/'+detail.id+'/ext')">Estensioni <span class="badge warn" x-show="extUpdates(detail)" x-text="extUpdates(detail)"></span></button>
               <button :class="route.tab==='history'?'on':''" @click="go('site/'+detail.id+'/history')">Storico</button>
+              <button :class="route.tab==='log'?'on':''" @click="go('site/'+detail.id+'/log')">Log</button>
             </div>
 
             <template x-if="route.tab==='overview'">
@@ -745,6 +746,31 @@
               </div>
             </template>
 
+            <template x-if="route.tab==='log'">
+              <div class="card site-tab" x-init="loadSiteLog()">
+                <div class="row" style="flex-wrap:wrap;margin-bottom:12px">
+                  <div class="small mut" style="flex:1;min-width:220px">Letto adesso dal sito: le ultime 10 operazioni fatte da Sentinel, passo per passo, e gli errori di PHP delle ultime 24 ore.</div>
+                  <button class="btn sm" :disabled="slog.busy" @click="loadSiteLog()"><span class="spinner" x-show="slog.busy"></span> Rileggi</button>
+                </div>
+                <div class="err small" x-show="slog.error" x-text="slog.error"></div>
+                <template x-if="slog.data && slog.id===detail.id"><div>
+                  <template x-for="e in slog.data.entries" :key="e.id">
+                    <div class="jr"><div class="jr-t"><b><span x-text="jOp(e)"></span> <span x-text="e.slug" translate="no"></span></b> <span class="small mut" x-text="jTime(e.at)"></span></div>
+                    <div class="jr-why" x-show="e.why && !(e.end==='done')" x-text="e.why"></div>
+                    <div class="jr-env small mut" x-text="jEnv(e)"></div>
+                    <template x-for="(s,i) in (e.steps||[])" :key="i"><div class="jr-step"><span class="mono mut" x-text="'+' + s[0] + ' s'"></span><span x-text="s[1]"></span><span class="mono mut" x-text="s[2] + ' MB'"></span></div></template>
+                    <div class="jr-step"><span></span><span :class="e.end==='done' && e.ok ? 't-ok' : 't-err'"><b x-text="jEnd(e)"></b> <span x-show="e.error" x-text="e.error" translate="no"></span></span><span class="mono mut" x-text="e.peak ? e.peak + ' MB' : ''"></span></div>
+                    </div>
+                  </template>
+                  <div class="empty" x-show="!slog.data.entries.length">Nessuna operazione registrata: il diario comincia dalla prossima.</div>
+                  <div class="jr"><div class="jr-h" x-show="((slog.data.php||{}).lines||[]).length">Log errori di PHP</div>
+                    <template x-for="(l,i) in ((slog.data.php||{}).lines||[])" :key="'p'+i"><div class="jr-php"><span class="mono mut" x-text="jTime(l.at)"></span> <span class="mono" x-text="l.text" translate="no"></span> <span class="badge" x-show="l.n>1" x-text="'×'+l.n"></span></div></template>
+                    <div class="small mut" x-show="!((slog.data.php||{}).lines||[]).length" x-text="((slog.data.php||{}).files||[]).length ? 'Nessun errore di PHP nelle ultime 24 ore.' : 'Il log errori di PHP di questo hosting non è leggibile dal sito.'"></div>
+                  </div>
+                </div></template>
+              </div>
+            </template>
+
             <template x-if="route.tab==='history'">
               <div class="card site-tab">
                 <div class="seg" style="margin-bottom:12px;flex-wrap:wrap" x-show="siteHistory.length">
@@ -752,7 +778,17 @@
                 </div>
                 <div class="timeline">
                 <template x-for="h in siteHistoryRows" :key="h.id">
-                  <div class="ev"><span class="dot" :class="h.ok?'ok':(h.retry?'warn':'err')" style="margin-top:6px"></span><div><b x-text="h.name" translate="no"></b> <span class="badge" x-text="h.type"></span> <span class="mono small mut" x-text="h.from+' → '+h.to"></span><div class="err small" x-show="!h.ok && !h.retry" x-text="h.error"></div><div class="small warn" x-show="h.retry" x-text="h.error"></div><div class="small mut" x-show="h.ok && h.error" x-text="h.error"></div><button class="btn sm ghost" style="margin-top:4px" x-show="h.ok && h.backup && h.from && (h.type==='plugin'||h.type==='theme')" :disabled="!!(busy['rb'+h.id])" @click="rollbackItem(h)" :title="'Rimette la ' + h.from + ' dalla copia fatta prima dell\'aggiornamento (' + h.backup + ')'" x-text="'⏪ Ripristina la ' + h.from"></button> <button class="btn sm ghost" style="margin-top:4px" x-show="!h.ok || h.error" @click="copyHist(h)" title="Copia sito, versioni, connettore, PHP e messaggio completo: da incollare in chat o in una segnalazione">📋 Copia dettagli</button></div><div class="when" x-text="fmtDate(h.at)"></div></div>
+                  <div class="ev"><span class="dot" :class="h.ok?'ok':(h.retry?'warn':'err')" style="margin-top:6px"></span><div><b x-text="h.name" translate="no"></b> <span class="badge" x-text="h.type"></span> <span class="mono small mut" x-text="h.from+' → '+h.to"></span><div class="err small" x-show="!h.ok && !h.retry" x-text="h.error"></div><div class="small warn" x-show="h.retry" x-text="h.error"></div><div class="small mut" x-show="h.ok && h.error" x-text="h.error"></div><button class="btn sm ghost" style="margin-top:4px" x-show="h.ok && h.backup && h.from && (h.type==='plugin'||h.type==='theme')" :disabled="!!(busy['rb'+h.id])" @click="rollbackItem(h)" :title="'Rimette la ' + h.from + ' dalla copia fatta prima dell\'aggiornamento (' + h.backup + ')'" x-text="'⏪ Ripristina la ' + h.from"></button> <button class="btn sm ghost" style="margin-top:4px" x-show="!h.ok || h.error" @click="copyHist(h)" title="Copia sito, versioni, connettore, PHP e messaggio completo: da incollare in chat o in una segnalazione">📋 Copia dettagli</button> <button class="btn sm ghost" style="margin-top:4px" x-show="h.journal" @click="jOpen = { ...jOpen, [h.id]: !jOpen[h.id] }" x-text="jOpen[h.id] ? 'Nascondi' : '🔍 Cosa è successo'"></button><template x-if="h.journal && jOpen[h.id]"><div class="jr">
+                    <div class="jr-why" x-show="h.journal.why" x-text="h.journal.why"></div>
+                    <template x-if="h.journal.entry"><div>
+                    <div class="jr-env small mut" x-text="jEnv(h.journal.entry)"></div>
+                    <template x-for="(s,i) in (h.journal.entry.steps||[])" :key="i"><div class="jr-step"><span class="mono mut" x-text="'+' + s[0] + ' s'"></span><span x-text="s[1]"></span><span class="mono mut" x-text="s[2] + ' MB'"></span></div></template>
+                    <div class="jr-step"><span></span><span :class="h.journal.entry.end==='done' && h.journal.entry.ok ? 't-ok' : 't-err'"><b x-text="jEnd(h.journal.entry)"></b> <span x-show="h.journal.entry.error" x-text="h.journal.entry.error" translate="no"></span></span><span class="mono mut" x-text="h.journal.entry.peak ? h.journal.entry.peak + ' MB' : ''"></span></div>
+                    </div></template>
+                    <div class="jr-h" x-show="((h.journal.php||{}).lines||[]).length">Log errori di PHP</div>
+                    <template x-for="(l,i) in ((h.journal.php||{}).lines||[])" :key="'p'+i"><div class="jr-php"><span class="mono mut" x-text="jTime(l.at)"></span> <span class="mono" x-text="l.text" translate="no"></span> <span class="badge" x-show="l.n>1" x-text="'×'+l.n"></span></div></template>
+                    <div class="small mut" x-show="!((h.journal.php||{}).lines||[]).length" x-text="((h.journal.php||{}).files||[]).length ? 'Nel log errori di PHP non c\'è niente in quel momento.' : 'Il log errori di PHP di questo hosting non è leggibile dal sito.'"></div>
+                  </div></template></div><div class="when" x-text="fmtDate(h.at)"></div></div>
                 </template>
                 <div class="empty" x-show="!siteHistory.length">Nessun update negli ultimi 7 giorni</div>
                 <div class="empty" x-show="siteHistory.length && !siteHistoryRows.length">Nessun aggiornamento di questo tipo negli ultimi 7 giorni.</div>
@@ -940,7 +976,7 @@
             <div class="card" style="margin-top:16px">
               <div class="row" style="flex-wrap:wrap;gap:10px;margin-bottom:12px">
                 <input class="input" style="flex:1;min-width:240px" x-model="histQ" placeholder="Cerca per sito, plugin o tema">
-                <div class="seg">
+                <div class="seg" style="flex-wrap:wrap">
                   <button :class="!histType ? 'on' : ''" @click="histType=''">Tutti</button><button :class="histType==='plugin' ? 'on' : ''" @click="histType='plugin'">Plugin</button><button :class="histType==='theme' ? 'on' : ''" @click="histType='theme'">Temi</button><button :class="histType==='core' ? 'on' : ''" @click="histType='core'">Core</button><button :class="histType==='failed' ? 'on' : ''" @click="histType='failed'">Falliti</button><button :class="histType==='backup' ? 'on' : ''" @click="histType='backup'" title="Aggiornamenti con la copia della versione precedente: si possono ripristinare">⏪ Ripristinabili</button>
                 </div>
                 <span class="small mut" x-text="historyRows.length + ' di ' + history.length"></span>
@@ -953,7 +989,19 @@
                     <div class="hist-row" :class="h.ok ? '' : (h.retry ? 'retry' : 'failed')">
                       <span class="hist-time mono small mut" x-text="h.at ? new Date(h.at).toLocaleTimeString(I18n.locale, { hour: '2-digit', minute: '2-digit' }) : ''"></span>
                       <div class="hist-main"><a :href="'#/site/'+h.site_id" x-text="h.site_name" translate="no"></a> · <b x-text="h.name" translate="no"></b> <span class="badge" x-text="h.type"></span> <span class="mono small" x-text="h.from + ' → ' + h.to"></span>
-                        <div class="err small" x-show="!h.ok && !h.retry" x-text="h.error"></div><div class="small warn" x-show="h.retry" x-text="h.error"></div><div class="small mut" x-show="h.ok && h.error" x-text="h.error"></div></div>
+                        <div class="err small" x-show="!h.ok && !h.retry" x-text="h.error"></div><div class="small warn" x-show="h.retry" x-text="h.error"></div><div class="small mut" x-show="h.ok && h.error" x-text="h.error"></div>
+                        <button class="btn sm ghost" style="margin-top:4px" x-show="h.journal" @click="jOpen = { ...jOpen, [h.id]: !jOpen[h.id] }" x-text="jOpen[h.id] ? 'Nascondi' : '🔍 Cosa è successo'"></button>
+                      <template x-if="h.journal && jOpen[h.id]"><div class="jr">
+                    <div class="jr-why" x-show="h.journal.why" x-text="h.journal.why"></div>
+                    <template x-if="h.journal.entry"><div>
+                    <div class="jr-env small mut" x-text="jEnv(h.journal.entry)"></div>
+                    <template x-for="(s,i) in (h.journal.entry.steps||[])" :key="i"><div class="jr-step"><span class="mono mut" x-text="'+' + s[0] + ' s'"></span><span x-text="s[1]"></span><span class="mono mut" x-text="s[2] + ' MB'"></span></div></template>
+                    <div class="jr-step"><span></span><span :class="h.journal.entry.end==='done' && h.journal.entry.ok ? 't-ok' : 't-err'"><b x-text="jEnd(h.journal.entry)"></b> <span x-show="h.journal.entry.error" x-text="h.journal.entry.error" translate="no"></span></span><span class="mono mut" x-text="h.journal.entry.peak ? h.journal.entry.peak + ' MB' : ''"></span></div>
+                    </div></template>
+                    <div class="jr-h" x-show="((h.journal.php||{}).lines||[]).length">Log errori di PHP</div>
+                    <template x-for="(l,i) in ((h.journal.php||{}).lines||[])" :key="'p'+i"><div class="jr-php"><span class="mono mut" x-text="jTime(l.at)"></span> <span class="mono" x-text="l.text" translate="no"></span> <span class="badge" x-show="l.n>1" x-text="'×'+l.n"></span></div></template>
+                    <div class="small mut" x-show="!((h.journal.php||{}).lines||[]).length" x-text="((h.journal.php||{}).files||[]).length ? 'Nel log errori di PHP non c\'è niente in quel momento.' : 'Il log errori di PHP di questo hosting non è leggibile dal sito.'"></div>
+                  </div></template></div>
                       <button class="btn sm hist-rb" x-show="h.ok && h.backup && h.from && (h.type==='plugin'||h.type==='theme')" :disabled="!!(busy['rb'+h.id])" @click="rollbackItem(h)" :title="'Rimette la ' + h.from + ' dalla copia fatta prima dell\'aggiornamento (' + h.backup + ')'" x-text="'⏪ Ripristina la ' + h.from"></button>
                       <button class="btn sm ghost hist-rb" x-show="!h.ok || h.error" @click="copyHist(h)" title="Copia sito, versioni, connettore, PHP e messaggio completo: da incollare in chat o in una segnalazione">📋 Copia dettagli</button>
                     </div>
